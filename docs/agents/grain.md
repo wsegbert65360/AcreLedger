@@ -6,6 +6,7 @@ Moved from AGENTS.md. This file is the agent rule. Architecture detail stays in 
 
 <!-- contents:start -->
 - [Grain Movement](#grain-movement-1)
+- [Blank moisture on a sale](#blank-moisture-on-a-sale)
 <!-- contents:end -->
 
 ## Grain Movement
