@@ -1,4 +1,4 @@
--- Rollback for 20261128160000_grain_movement_moisture_nullable.sql.
+-- Rollback for 20261128180040_grain_movement_moisture_nullable.sql.
 -- Rows saved with a blank moisture would block SET NOT NULL, so they get the
 -- old 15% default first (data change for those rows only).
 BEGIN;

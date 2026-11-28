@@ -20,4 +20,4 @@ Canonical detail: [BLUEPRINT → GrainMovement](../../BLUEPRINT.md#grainmovement
 
 ## Blank moisture on a sale
 
-A sale may leave moisture blank. `moisturePercent` is then `null` end to end: the form, `grainMovementSchema`, `mapGrainToDb`, and `grain_movements.moisture_percent` (nullable since migration `20261128160000`, which must be live before a build that sends null ships). Never substitute 15%. Displays show "Moisture not recorded"; reports skip it in averages.
+A sale may leave moisture blank. `moisturePercent` is then `null` end to end: the form, `grainMovementSchema`, `mapGrainToDb`, and `grain_movements.moisture_percent` (nullable since migration `20261128180040`, which must be live before a build that sends null ships). Never substitute 15%. Displays show "Moisture not recorded"; reports skip it in averages.
