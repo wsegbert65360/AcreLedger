@@ -217,7 +217,7 @@ export const grainMovementSchema = z.object({
   binName: z.string().optional(),
   type: z.string().optional(),
   bushels: z.number(),
-  moisturePercent: z.number().optional(),
+  moisturePercent: z.number().nullable().optional(), // null: no moisture on the ticket
   sourceFieldName: z.string().optional(),
   destination: z.string().optional(),
   price: z.number().optional(),

@@ -186,7 +186,7 @@ export interface GrainMovementRow {
     bin_name: string;
     type: 'in' | 'out';
     bushels: number;
-    moisture_percent: number;
+    moisture_percent: number | null;
     source_field_name?: string | null;
     destination?: string | null;
     price?: number | null;

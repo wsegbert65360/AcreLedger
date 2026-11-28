@@ -16,3 +16,7 @@ Canonical detail: [BLUEPRINT → GrainMovement](../../BLUEPRINT.md#grainmovement
 - Bin inventory is season-independent (see Season Scoping). Validate sales against `getBinTotal(bin.id)`.
 - Online and replayed updates/deletes carry the expected `grain_movements.version` captured from the render closure. Never use the activity `timestamp` as the concurrency token.
 - A bin harvest and its incoming movement are one operation: create through `create_harvest_with_grain`, soft-delete through `soft_delete_harvests_with_grain`, queue offline as one envelope, and roll back both collections together.
+
+## Blank moisture on a sale
+
+A sale may leave moisture blank. `moisturePercent` is then `null` end to end: the form, `grainMovementSchema`, `mapGrainToDb`, and `grain_movements.moisture_percent` (nullable since migration `20261128160000`, which must be live before a build that sends null ships). Never substitute 15%. Displays show "Moisture not recorded"; reports skip it in averages.

@@ -6,7 +6,7 @@ import {
     mapCustomSprayFromDb, mapCustomSprayToDb,
     mapSeedFromDb, mapSeedToDb,
     mapRecipeFromDb, mapRecipeToDb, mapFertilizerToDb,
-    mapHarvestToDb, mapHayToDb, mapHayFromDb, mapGrainToDb,
+    mapHarvestToDb, mapHayToDb, mapHayFromDb, mapGrainToDb, mapGrainFromDb,
     mapTillageToDb, mapFertilizerRecipeToDb,
 } from '../mappers';
 import { SprayRecord, SavedSeed, CustomSprayRecord, SprayRecipe, TillageRecord, FertilizerRecipe } from '../../types/farm';
@@ -353,6 +353,17 @@ describe('Optional column null semantics', () => {
         expect(db.destination).toBeNull();
         expect(db.price).toBeNull();
         expect(db.harvest_record_id).toBeNull();
+    });
+
+    it('saves a grain sale with blank moisture as null, never an invented value', () => {
+        const db = mapGrainToDb({
+            id: 'gm-2', farm_id: 'farm-1', binId: 'bin-1', binName: 'Big Bin',
+            type: 'out', bushels: 900, moisturePercent: null, timestamp: Date.now(),
+            seasonYear: 2026, deleted_at: null,
+        });
+
+        expect(db.moisture_percent).toBeNull();
+        expect(mapGrainFromDb(db as any).moisturePercent).toBeNull();
     });
 
     it('preserves a hay temperature of 0 through the round trip', () => {
