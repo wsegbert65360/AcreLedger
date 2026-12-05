@@ -16,6 +16,8 @@ const farm = vi.hoisted(() => ({
   cattleTreatments: [] as unknown[],
   farmName: 'Test Farm' as string | null,
   fields: [] as unknown[],
+  cluAssignments: [] as unknown[],
+  fsaTracts: [] as unknown[],
   deleteCattleGroup: vi.fn(async () => true),
   deleteCattleMove: vi.fn(async () => true),
   deleteCattleEvent: vi.fn(async () => true),
@@ -25,6 +27,8 @@ vi.mock('@/store/farmStore', () => ({ useFarm: () => farm }));
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ ...plan, loading: false, failed: false }) }));
 vi.mock('@/components/settings/PlanUpgradeLink', () => ({ PlanUpgradeLink: () => <a href="/settings?section=billing">See Pro</a> }));
 vi.mock('@/components/BottomNav', () => ({ default: () => null }));
+vi.mock('@/components/FieldBoundaryMap', () => ({ default: ({ fieldId }: { fieldId: string }) => <div>map of {fieldId}</div> }));
+vi.mock('@/lib/bundledFsaTracts', () => ({ loadBundledFsaTracts: async () => [], mergeBundledFsaTracts: (tracts: unknown[]) => tracts }));
 vi.mock('@/components/SyncStatusIndicator', () => ({ default: () => null }));
 vi.mock('@/components/cattle/CattleGroupDialog', () => ({ default: () => <div>group dialog</div> }));
 vi.mock('@/components/cattle/CattleRemoveDialog', () => ({ default: () => <div>remove dialog</div> }));
@@ -74,6 +78,22 @@ beforeEach(() => {
 });
 
 describe('Cattle page', () => {
+  it('shows the outline of the field each herd is on, and its map on the herd page', () => {
+    farm.fields = [{ id: 'f1', name: 'Back Pasture', intendedUse: 'Pasture', deleted_at: null, boundary: { type: 'Polygon', coordinates: [[[-93.5, 38.4], [-93.49, 38.4], [-93.49, 38.41], [-93.5, 38.41], [-93.5, 38.4]]] } }];
+    farm.cattleGroups = [cows];
+    const list = renderAt('/cattle');
+    expect(screen.getByTestId('herd-field-thumbnail').querySelector('path')).toBeTruthy();
+    list.unmount();
+    renderAt('/cattle/g1');
+    expect(screen.getByText('map of f1')).toBeTruthy();
+  });
+
+  it('keeps the herd icon and no map when the pasture has no location', () => {
+    farm.cattleGroups = [cows];
+    renderAt('/cattle');
+    expect(screen.queryByTestId('herd-field-thumbnail')).toBeNull();
+  });
+
   it('sends you home when cattle is off', () => {
     farm.runsCattle = false;
     renderAt('/cattle');

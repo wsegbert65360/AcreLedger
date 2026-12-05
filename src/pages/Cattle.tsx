@@ -4,6 +4,8 @@ import { ArrowLeft, Beef, Download, MapPin, Pencil, Plus, Trash2 } from 'lucide-
 import { toast } from 'sonner';
 
 import BottomNav from '@/components/BottomNav';
+import FieldBoundaryMap from '@/components/FieldBoundaryMap';
+import FieldBoundaryThumbnail from '@/components/FieldBoundaryThumbnail';
 import CattleGroupDialog from '@/components/cattle/CattleGroupDialog';
 import CattleEventsSection from '@/components/cattle/CattleEventsSection';
 import CattleMoveDialog from '@/components/cattle/CattleMoveDialog';
@@ -15,6 +17,7 @@ import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import { Button } from '@/components/ui/button';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { useEntitlement } from '@/hooks/useEntitlement';
+import { useMergedFsaTracts } from '@/hooks/useMergedFsaTracts';
 import {
   calvingStats, COUNT_CLASSES, COUNT_TITLES, countsSummary, femalesPerBull, groupCounts, pairCount,
 } from '@/lib/cattle/counts';
@@ -28,6 +31,8 @@ import {
 } from '@/lib/cattle/ui';
 import { withAuthorizedReportExport } from '@/lib/authorizeReportExport';
 import { isFreeTierLocked } from '@/lib/entitlements';
+import { getFieldThumbnailGeometry } from '@/lib/fieldThumbnail';
+import type { GeoJSONGeometry } from '@/lib/geoHelpers';
 import { supabase } from '@/lib/supabase';
 import { localTodayIso } from '@/lib/equipment';
 import { formatIsoDate } from '@/utils/dates';
@@ -38,14 +43,22 @@ function dayText(days: number): string {
   return days === 1 ? '1 day' : `${days} days`;
 }
 
-function GroupCard({ group, pasture, days }: { group: CattleGroup; pasture: string; days: number }) {
+function GroupCard({ group, pasture, days, geometry }: {
+  group: CattleGroup; pasture: string; days: number; geometry: GeoJSONGeometry | null;
+}) {
   const removed = pasture === PASTURE_REMOVED_LABEL;
   return (
     <Link
       to={`/cattle/${group.id}`}
       className="flex min-h-20 w-full items-center gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm transition hover:border-primary/30"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Beef size={22} /></span>
+      {geometry ? (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 p-1.5 text-primary" data-testid="herd-field-thumbnail">
+          <FieldBoundaryThumbnail geometry={geometry} />
+        </span>
+      ) : (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Beef size={22} /></span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold leading-tight">{group.name} <span className="font-semibold text-muted-foreground">· {group.headCount} head</span></span>
         <span className="block truncate text-xs text-muted-foreground">{countsSummary(groupCounts(group))}</span>
@@ -135,8 +148,9 @@ function BreedingSummary({ group, year }: { group: CattleGroup; year: string }) 
 }
 
 function CattleList() {
-  const { cattleGroups, cattleMoves, cattleEvents, cattleTreatments, fields, farm_id, farmName } = useFarm();
+  const { cattleGroups, cattleMoves, cattleEvents, cattleTreatments, fields, cluAssignments, farm_id, farmName } = useFarm();
   const [adding, setAdding] = useState(false);
+  const tracts = useMergedFsaTracts();
   // The cattle CSV is a Pro export: hidden for a free farm, and the server
   // confirms Pro (assert_premium) before the file is built, like the other reports.
   const { entitlement, cachedEntitlement } = useEntitlement();
@@ -147,6 +161,17 @@ function CattleList() {
     [cattleGroups],
   );
   const hasRecords = groups.length > 0;
+  // The outline of the field each herd is on, the same thumbnail the field list shows.
+  const herdGeometry = useMemo(() => {
+    const byGroup = new Map<string, GeoJSONGeometry | null>();
+    for (const group of groups) {
+      const field = group.currentFieldId
+        ? fields.find(item => item.id === group.currentFieldId && !item.deleted_at)
+        : undefined;
+      byGroup.set(group.id, field ? getFieldThumbnailGeometry(field, cluAssignments, tracts) : null);
+    }
+    return byGroup;
+  }, [groups, fields, cluAssignments, tracts]);
 
   const exportCsv = async () => {
     if (exportLocked) return;
@@ -195,6 +220,7 @@ function CattleList() {
             group={group}
             pasture={pastureLabel(group.currentFieldId, fields)}
             days={daysOnCurrentPasture(group, today)}
+            geometry={herdGeometry.get(group.id) ?? null}
           />
         ))}
       </div>
@@ -224,7 +250,7 @@ function GroupDetail({ group }: { group: CattleGroup }) {
   const navigate = useNavigate();
   const { entitlement, cachedEntitlement } = useEntitlement();
   const locked = isFreeTierLocked(entitlement ?? cachedEntitlement);
-  const { cattleMoves, fields, deleteCattleGroup, deleteCattleMove } = useFarm();
+  const { cattleMoves, fields, cluAssignments, deleteCattleGroup, deleteCattleMove } = useFarm();
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [action, setAction] = useState<'sell' | 'death' | 'transfer' | 'wean' | null>(null);
@@ -235,6 +261,16 @@ function GroupDetail({ group }: { group: CattleGroup }) {
   const pasture = pastureLabel(group.currentFieldId, fields);
   const locationKind = currentLocationKind(group.currentFieldId, [...fields]);
   const kindLabel = locationKind ? ` (${LOCATION_KIND_LABELS[locationKind].toLowerCase()})` : '';
+  const currentField = group.currentFieldId
+    ? fields.find(item => item.id === group.currentFieldId && !item.deleted_at)
+    : undefined;
+  // Same rule the field screen uses before it draws its satellite map.
+  const showMap = !!currentField && (
+    (currentField.lat != null && currentField.lng != null)
+    || !!currentField.boundary
+    || cluAssignments.some(item => item.fieldId === currentField.id && !item.deletedAt)
+    || (!!currentField.fsaFarmNumber && (!!currentField.fsaTractNumber || currentField.fsaFarmNumber.includes('-')))
+  );
 
   const remove = async () => {
     if (!window.confirm(`Delete ${group.name} and its move, event and treatment history?`)) return;
@@ -262,6 +298,11 @@ function GroupDetail({ group }: { group: CattleGroup }) {
               : 'Not on a pasture'}
           </span>
         </p>
+        {showMap && currentField && (
+          <div data-testid="herd-location-map">
+            <FieldBoundaryMap fieldId={currentField.id} />
+          </div>
+        )}
         {group.notes && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{group.notes}</p>}
         <Button className="h-14 w-full text-base font-bold" onClick={() => setMoving(true)}>Move</Button>
         {!locked && <div className="grid grid-cols-2 gap-2">
