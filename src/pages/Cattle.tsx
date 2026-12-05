@@ -4,6 +4,7 @@ import { ArrowLeft, Beef, Download, MapPin, Pencil, Plus, Trash2 } from 'lucide-
 import { toast } from 'sonner';
 
 import BottomNav from '@/components/BottomNav';
+import Logo from '@/components/Logo';
 import FieldBoundaryMap from '@/components/FieldBoundaryMap';
 import FieldBoundaryThumbnail from '@/components/FieldBoundaryThumbnail';
 import CattleGroupDialog from '@/components/cattle/CattleGroupDialog';
@@ -19,7 +20,7 @@ import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { useMergedFsaTracts } from '@/hooks/useMergedFsaTracts';
 import {
-  calvingStats, COUNT_CLASSES, COUNT_TITLES, countsSummary, femalesPerBull, groupCounts, pairCount,
+  addCounts, calvingStats, COUNT_CLASSES, COUNT_TITLES, countsSummary, emptyCounts, femalesPerBull, groupCounts, pairCount,
 } from '@/lib/cattle/counts';
 import { daysOnCurrentPasture } from '@/lib/cattle/derived';
 import { currentLocationKind, LOCATION_KIND_LABELS } from '@/lib/cattle/locations';
@@ -47,25 +48,37 @@ function GroupCard({ group, pasture, days, geometry }: {
   group: CattleGroup; pasture: string; days: number; geometry: GeoJSONGeometry | null;
 }) {
   const removed = pasture === PASTURE_REMOVED_LABEL;
+  const onField = !!group.currentFieldId;
+  const pillClass = removed
+    ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+    : onField
+      ? 'border-primary/20 bg-primary/10 text-primary'
+      : 'border-border bg-muted text-muted-foreground';
   return (
     <Link
       to={`/cattle/${group.id}`}
-      className="flex min-h-20 w-full items-center gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm transition hover:border-primary/30"
+      className="group relative flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-border/70 bg-card/90 p-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       {geometry ? (
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 p-1.5 text-primary" data-testid="herd-field-thumbnail">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 p-1.5 text-primary transition-colors group-hover:bg-primary/15" data-testid="herd-field-thumbnail">
           <FieldBoundaryThumbnail geometry={geometry} />
         </span>
       ) : (
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Beef size={22} /></span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary transition-colors group-hover:bg-primary/15"><Beef size={20} /></span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold leading-tight">{group.name} <span className="font-semibold text-muted-foreground">· {group.headCount} head</span></span>
-        <span className="block truncate text-xs text-muted-foreground">{countsSummary(groupCounts(group))}</span>
-        <span className={removed ? 'block truncate text-xs font-semibold text-amber-700 dark:text-amber-300' : 'block truncate text-xs text-muted-foreground'}>
-          {group.currentFieldId ? `${pasture}${removed ? '' : ` · ${dayText(days)}`}` : 'Not on a pasture'}
+        <span className="line-clamp-2 font-bold leading-tight text-foreground">{group.name}</span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={`max-w-full truncate rounded-full border px-2 py-0.5 text-xs font-semibold leading-none ${pillClass}`}>
+            {onField ? `${pasture}${removed ? '' : ` · ${dayText(days)}`}` : 'Not on a pasture'}
+          </span>
         </span>
+        <span className="mt-1 block truncate text-xs text-muted-foreground">{countsSummary(groupCounts(group))}</span>
         <WithdrawalBadge groupId={group.id} className="mt-1" />
+      </span>
+      <span className="flex shrink-0 flex-col items-end self-center">
+        <span className="font-mono text-lg font-bold leading-none text-foreground">{group.headCount}</span>
+        <span className="font-mono text-xs font-medium text-muted-foreground">HEAD</span>
       </span>
     </Link>
   );
@@ -147,9 +160,37 @@ function BreedingSummary({ group, year }: { group: CattleGroup; year: string }) 
   );
 }
 
-function CattleList() {
+/** Herd totals at the top of the list, like the field total on the main page. */
+function HerdTotals({ groups }: { groups: CattleGroup[] }) {
+  const totals = groups.reduce((sum, group) => addCounts(sum, groupCounts(group)), emptyCounts());
+  const head = groups.reduce((sum, group) => sum + group.headCount, 0);
+  const classes = COUNT_CLASSES.filter(item => totals[item] > 0);
+  return (
+    <section className="space-y-3 rounded-2xl border border-border/70 bg-card/75 p-3.5 shadow-sm backdrop-blur-sm" data-testid="herd-totals">
+      <div className="flex items-center justify-between gap-3 px-0.5">
+        <div>
+          <p className="text-xs font-semibold text-muted-foreground">Your cattle</p>
+          <p className="font-mono text-lg font-bold tracking-tight text-foreground">{head} head</p>
+        </div>
+        <span className="rounded-full border border-primary/15 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+          {groups.length} herd{groups.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      {classes.length > 0 && (
+        <div className="no-scrollbar flex w-full items-center gap-2 overflow-x-auto py-0.5">
+          {classes.map(item => (
+            <span key={item} className="flex h-9 flex-none items-center whitespace-nowrap rounded-xl border border-border/50 bg-background px-3 text-xs font-semibold text-muted-foreground">
+              {`${COUNT_TITLES[item]}: ${totals[item]}`}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CattleList({ adding, setAdding }: { adding: boolean; setAdding: (open: boolean) => void }) {
   const { cattleGroups, cattleMoves, cattleEvents, cattleTreatments, fields, cluAssignments, farm_id, farmName } = useFarm();
-  const [adding, setAdding] = useState(false);
   const tracts = useMergedFsaTracts();
   // The cattle CSV is a Pro export: hidden for a free farm, and the server
   // confirms Pro (assert_premium) before the file is built, like the other reports.
@@ -207,13 +248,15 @@ function CattleList() {
   return (
     <>
       {!hasRecords && (
-        <section className="rounded-2xl border-2 border-dashed p-10 text-center">
-          <Beef className="mx-auto mb-3 h-12 w-12 text-muted-foreground" />
-          <p className="font-semibold">Add your first herd to start tracking cattle.</p>
-          <p className="mt-1 text-sm text-muted-foreground">One herd can hold cows, heifers, bulls, calves, steers and stockers.</p>
+        <section className="rounded-xl border-2 border-dashed border-border bg-muted/30 px-4 py-12 text-center">
+          <Beef size={48} className="mx-auto mb-4 text-muted-foreground/30" />
+          <p className="mb-1 text-lg font-bold text-foreground">Add your first herd to start tracking cattle.</p>
+          <p className="mx-auto max-w-xs text-xs leading-relaxed text-muted-foreground">One herd can hold cows, heifers, bulls, calves, steers and stockers.</p>
         </section>
       )}
-      <div className="grid gap-3 lg:grid-cols-2">
+      {hasRecords && <HerdTotals groups={groups} />}
+      {hasRecords && <h2 className="px-1 text-sm font-bold tracking-tight text-foreground">Herds</h2>}
+      <div className="grid gap-2 lg:grid-cols-2 lg:gap-3">
         {groups.map(group => (
           <GroupCard
             key={group.id}
@@ -224,7 +267,8 @@ function CattleList() {
           />
         ))}
       </div>
-      <Button className="h-12 w-full" onClick={() => setAdding(true)}><Plus className="mr-2 h-4 w-4" />Add herd</Button>
+      {!hasRecords && <Button className="h-12 w-full" onClick={() => setAdding(true)}><Plus className="mr-2 h-4 w-4" />Add herd</Button>}
+      {hasRecords && <h2 className="px-1 pt-2 text-sm font-bold tracking-tight text-foreground">Records</h2>}
       {hasRecords && !exportLocked && (
         <Button variant="outline" className="h-11 w-full" onClick={() => void exportCsv()}>
           <Download className="mr-2 h-4 w-4" />Export cattle CSV
@@ -280,7 +324,7 @@ function GroupDetail({ group }: { group: CattleGroup }) {
 
   return (
     <>
-      <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm">
+      <section className="space-y-3 rounded-2xl border border-border/70 bg-card/90 p-4 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-muted-foreground">{CATTLE_CLASS_LABELS[group.class]}</p>
@@ -314,10 +358,10 @@ function GroupDetail({ group }: { group: CattleGroup }) {
       </section>
 
       <section className="space-y-2">
-        <h2 className="font-bold">Moves</h2>
+        <h2 className="px-1 text-sm font-bold tracking-tight text-foreground">Moves</h2>
         {moves.length === 0 && <p className="text-sm text-muted-foreground">No moves yet.</p>}
         {moves.map(move => (
-          <div key={move.id} className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-3 py-2">
+          <div key={move.id} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border/70 bg-card/90 px-3 py-2 shadow-sm">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{pastureLabel(move.fieldId, fields)}</span>
               <span className="block text-xs text-muted-foreground">{formatIsoDate(move.movedOn)} · {move.headCount} head</span>
@@ -354,31 +398,49 @@ export default function Cattle() {
   const { runsCattle, initialFetchComplete, cattleGroups, cattleLoadFailed } = useFarm();
   const group = groupId ? cattleGroups.find(item => item.id === groupId && !item.deleted_at) : undefined;
   const liveCount = cattleGroups.filter(item => !item.deleted_at).length;
+  const [adding, setAdding] = useState(false);
 
   // With the feature off the screen does not exist; wait for the saved setting before deciding.
   if (initialFetchComplete && !runsCattle) return <Navigate to="/" replace />;
 
   return (
     <div className="min-h-screen bg-background pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3 lg:max-w-5xl lg:px-8">
-          <div className="flex min-w-0 items-center gap-2">
-            {groupId && (
-              <Button variant="ghost" size="icon" className="h-11 w-11" asChild aria-label="Back to cattle">
-                <Link to="/cattle"><ArrowLeft /></Link>
-              </Button>
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 shadow-sm backdrop-blur-xl print:hidden">
+        <div className="mx-auto flex min-w-0 max-w-lg items-center justify-between gap-2 px-4 py-2.5 sm:max-w-3xl lg:max-w-5xl lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            {groupId ? (
+              <Link
+                to="/cattle"
+                aria-label="Back to cattle"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-card/70 text-muted-foreground shadow-sm transition-all hover:bg-card hover:text-foreground active:scale-95"
+              ><ArrowLeft size={18} /></Link>
+            ) : (
+              <Link to="/" aria-label="Back to farm overview" className="shrink-0"><Logo /></Link>
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold">{group ? group.name : 'Cattle'}</h1>
-              <p className="text-xs text-muted-foreground">
+              <h1 className="truncate text-sm font-bold tracking-tight text-foreground">{group ? group.name : 'Cattle'}</h1>
+              <p className="truncate text-xs text-muted-foreground">
                 {group ? `${group.headCount} head` : `${liveCount} herd${liveCount === 1 ? '' : 's'}`}
               </p>
             </div>
           </div>
-          <SyncStatusIndicator />
+          <div className="flex shrink-0 items-center gap-2">
+            <SyncStatusIndicator />
+            {!groupId && (
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                aria-label="Add herd"
+                className="flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-primary/20 bg-primary/10 text-xs font-semibold text-primary shadow-sm transition-all hover:bg-primary/15 active:scale-95 sm:w-auto sm:px-3"
+              >
+                <Plus size={16} />
+                <span className="hidden sm:inline">Add herd</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-lg space-y-4 px-4 py-4 lg:max-w-5xl lg:px-8">
+      <main className="mx-auto max-w-lg space-y-4 px-4 py-4 sm:max-w-3xl lg:max-w-5xl lg:px-8 lg:py-6">
         {cattleLoadFailed && (
           <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
             Cattle could not be refreshed. Showing what is saved on this device.
@@ -391,7 +453,7 @@ export default function Cattle() {
               <Button variant="outline" className="mt-4 h-11" asChild><Link to="/cattle">Back to cattle</Link></Button>
             </section>
           ))
-          : <CattleList />}
+          : <CattleList adding={adding} setAdding={setAdding} />}
       </main>
       <BottomNav />
     </div>
