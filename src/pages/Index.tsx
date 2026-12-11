@@ -16,7 +16,7 @@ import FieldManageModal from '@/components/FieldManageModal';
 import CropPlanDialog from '@/components/CropPlanDialog';
 import Logo from '@/components/Logo';
 import ErrorBoundary from '@/components/ErrorBoundary';
-import { getCropColorStyles } from '@/lib/cropColors';
+import { canonicalPlannedCrop, getCropColorStyles, getFieldPlantedCrop } from '@/lib/cropColors';
 import { buildDisplayFieldAcreMap } from '@/lib/fieldAcreage';
 import {
   buildFieldActivityStatusMap,
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { term } from '@/lib/locale/terms';
 import { useAppPreferences } from '@/store/useAppPreferences';
 import { formatMeasurement, roundTo } from '@/utils/numbers';
+import type { Field } from '@/types/farm';
 import { isEquipmentUiEnabled } from '@/lib/equipment/feature';
 import { localTodayIso, summarizeEquipmentStatus } from '@/lib/equipment';
 
@@ -51,46 +52,55 @@ const Index = () => {
   const { preferences } = useAppPreferences(session?.user?.id ?? null);
   const { openAsk } = useAskAcreLedger();
 
-  const { rowCrops, pastureHay, totalAcres, cropTotals } = useMemo(() => {
+  const { rowCrops, pastureHay, totalAcres, cropTotals, cropByField } = useMemo(() => {
     let total = 0;
-    const totals: Record<string, number> = {};
+    const totals = new Map<string, { label: string; acres: number }>();
+    const cropByField = new Map<string, string>();
     const displayAcreMap = buildDisplayFieldAcreMap(allFields, cluAssignments);
+    const seasonPlantings = plantRecords.filter(record => record.seasonYear === viewingSeason);
 
-    const rc = [];
-    const ph = [];
+    const rowCrops: Field[] = [];
+    const pastureHay: Field[] = [];
 
-    for (const f of allFields) {
-      const use = f.intendedUse ? f.intendedUse.trim() : 'Unassigned';
+    for (const field of allFields) {
+      const use = field.intendedUse?.trim() ?? '';
       const useLower = use.toLowerCase();
-      const displayAcres = displayAcreMap.get(f.id) ?? f.acreage;
+      const isPastureHay = useLower.includes('pasture') || useLower.includes('hay');
+      const actualCrop = getFieldPlantedCrop(seasonPlantings, field.id, viewingSeason);
+      const plannedCrop = field.plannedCrops?.[viewingSeason] ?? '';
+      const label = canonicalPlannedCrop(actualCrop || plannedCrop) || (isPastureHay ? use : 'Unassigned');
+      const crop = label.toLowerCase();
+      const displayAcres = displayAcreMap.get(field.id) ?? field.acreage;
+      const previous = totals.get(crop);
 
+      cropByField.set(field.id, crop);
+      totals.set(crop, { label: previous?.label ?? label, acres: (previous?.acres ?? 0) + displayAcres });
       total += displayAcres;
-      totals[use] = (totals[use] || 0) + displayAcres;
-
-      if (useLower.includes('pasture') || useLower.includes('hay')) {
-        ph.push(f);
-      } else {
-        rc.push(f);
-      }
+      (isPastureHay ? pastureHay : rowCrops).push(field);
     }
 
-    const sortedCropTotals = Object.entries(totals)
-      .sort((a, b) => b[1] - a[1]);
-
     return {
-      rowCrops: rc,
-      pastureHay: ph,
+      rowCrops,
+      pastureHay,
       totalAcres: roundTo(total, 0),
-      cropTotals: sortedCropTotals.map(([crop, acres]) => [crop, roundTo(acres, 0)] as [string, number])
+      cropTotals: [...totals].sort(([, a], [, b]) => b.acres - a.acres),
+      cropByField,
     };
-  }, [allFields, cluAssignments]);
+  }, [allFields, cluAssignments, plantRecords, viewingSeason]);
 
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [cropPlanOpen, setCropPlanOpen] = useState(false);
-  const [selectedCrops, setSelectedCrops] = useState<string[]>([]);
+  const [cropFilter, setCropFilter] = useState<{ season: number; crops: string[] }>({
+    season: viewingSeason,
+    crops: [],
+  });
+  const selectedCrops = cropFilter.crops;
+  if (cropFilter.season !== viewingSeason) {
+    setCropFilter({ season: viewingSeason, crops: [] });
+  }
   const [keyboardPadding, setKeyboardPadding] = useState(0);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
@@ -168,8 +178,9 @@ const Index = () => {
     let ph = pastureHay;
 
     if (selectedCrops.length > 0) {
-      rc = rowCrops.filter(f => selectedCrops.includes(f.intendedUse?.trim() || 'Unassigned'));
-      ph = pastureHay.filter(f => selectedCrops.includes(f.intendedUse?.trim() || 'Unassigned'));
+      const matchesCrop = (field: Field) => selectedCrops.includes(cropByField.get(field.id) ?? '');
+      rc = rowCrops.filter(matchesCrop);
+      ph = pastureHay.filter(matchesCrop);
     }
 
     if (hasSearch) {
@@ -181,12 +192,13 @@ const Index = () => {
       filteredRowCrops: rc,
       filteredPastureHay: ph
     };
-  }, [rowCrops, pastureHay, selectedCrops, hasSearch, activityMap, parsedQuery]);
+  }, [rowCrops, pastureHay, selectedCrops, cropByField, hasSearch, activityMap, parsedQuery]);
 
   const toggleCrop = (crop: string) => {
-    setSelectedCrops(prev =>
-      prev.includes(crop) ? prev.filter(c => c !== crop) : [...prev, crop]
-    );
+    setCropFilter(({ season, crops }) => ({
+      season,
+      crops: crops.includes(crop) ? crops.filter(selected => selected !== crop) : [...crops, crop],
+    }));
   };
 
   const toggleSearch = () => {
@@ -303,7 +315,7 @@ const Index = () => {
                 <div className="flex items-center justify-between gap-3 px-0.5">
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground">
-                      Your operation · {allFields.length} field{allFields.length === 1 ? '' : 's'}
+                      Your operation · {viewingSeason} · {allFields.length} field{allFields.length === 1 ? '' : 's'}
                     </p>
                     <p className="font-mono text-lg font-bold tracking-tight text-foreground">{formatMeasurement(totalAcres, 'Acres')}</p>
                   </div>
@@ -316,14 +328,15 @@ const Index = () => {
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="relative min-w-0 flex-1">
                     <div className="no-scrollbar flex w-full items-center gap-2 overflow-x-auto py-0.5 pr-6">
-                      {cropTotals.map(([crop, acres]) => {
+                      {cropTotals.map(([crop, { label, acres }]) => {
                         const isActive = selectedCrops.includes(crop);
-                        const cropStyles = getCropColorStyles(crop);
+                        const cropStyles = getCropColorStyles(label);
                         return (
                           <button
                             key={crop}
                             type="button"
                             data-crop={cropStyles?.key}
+                            aria-pressed={isActive}
                             onClick={() => toggleCrop(crop)}
                             className={cn(
                               'flex h-11 flex-none items-center justify-center whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95',
@@ -334,7 +347,7 @@ const Index = () => {
                                   : 'bg-background border-border/50 text-muted-foreground hover:bg-muted/50',
                             )}
                           >
-                            {crop}: {formatMeasurement(acres, 'AC')}
+                            {label}: {formatMeasurement(roundTo(acres, 0), 'AC')}
                           </button>
                         );
                       })}

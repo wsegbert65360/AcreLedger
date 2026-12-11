@@ -4,6 +4,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Field, PlantRecord } from '@/types/farm';
+
 const farmState = vi.hoisted(() => ({
   farm_id: 'd4124658-d3dc-41e8-9792-b3327954c5c5',
   fields: [{
@@ -13,9 +15,9 @@ const farmState = vi.hoisted(() => ({
     intendedUse: 'Corn',
     farm_id: 'farm-1',
     deleted_at: null,
-  }],
+  }] as Field[],
   cluAssignments: [],
-  plantRecords: [],
+  plantRecords: [] as PlantRecord[],
   sprayRecords: [],
   fertilizerApplications: [],
   harvestRecords: [],
@@ -32,7 +34,9 @@ vi.mock('@/context/AskAcreLedgerContext', () => ({
 vi.mock('@/components/ErrorBoundary', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
-vi.mock('@/components/FieldList', () => ({ default: () => <div>Field list</div> }));
+vi.mock('@/components/FieldList', () => ({
+  default: ({ fields }: { fields: Field[] }) => <ul>{fields.map(field => <li key={field.id}>{field.name}</li>)}</ul>,
+}));
 vi.mock('@/components/FieldManageModal', () => ({ default: () => null }));
 vi.mock('@/components/FieldManager', () => ({ default: () => null }));
 vi.mock('@/components/Logo', () => ({ default: () => <div>Logo</div> }));
@@ -243,5 +247,62 @@ describe('Ask the book farm access', () => {
     farmState.farm_id = farmId;
     render(<Index />);
     expect(screen.queryByRole('button', { name: 'Ask the book' }) !== null).toBe(enabled);
+  });
+});
+
+describe('Your operation crop totals', () => {
+  const originalFields = farmState.fields;
+
+  afterEach(() => {
+    farmState.fields = originalFields;
+    farmState.plantRecords = [];
+    farmState.viewingSeason = 2026;
+  });
+
+  it('switches crop totals and filters to the selected season', () => {
+    farmState.fields = [
+      { ...originalFields[0], plannedCrops: { 2027: 'Soybeans' } },
+      { ...originalFields[0], id: 'field-2', name: 'South Field', acreage: 15, intendedUse: 'Wheat' },
+      { ...originalFields[0], id: 'field-3', name: 'Home Pasture', acreage: 10, intendedUse: 'Pasture' },
+    ];
+    farmState.plantRecords = [{
+      id: 'plant-1', fieldId: 'field-1', fieldName: 'North Field', crop: 'Corn', seasonYear: 2026,
+      plantDate: '2026-05-12', timestamp: 1, deleted_at: null,
+    } as PlantRecord];
+
+    const { rerender } = render(<Index />);
+    expect(screen.getByText('Your operation · 2026 · 3 fields')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Corn: 29 AC' }));
+    expect(screen.getByText('North Field')).toBeVisible();
+    expect(screen.queryByText('South Field')).toBeNull();
+
+    farmState.viewingSeason = 2027;
+    rerender(<Index />);
+    expect(screen.getByText('Your operation · 2027 · 3 fields')).toBeVisible();
+    expect(screen.getByText('54 Acres')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^(Corn|Wheat):/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pasture: 10 AC' })).toBeVisible();
+    expect(screen.getByText('South Field')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Soybean: 29 AC' }));
+    expect(screen.getByText('North Field')).toBeVisible();
+    expect(screen.queryByText('South Field')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Soybean: 29 AC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unassigned: 15 AC' }));
+    expect(screen.getByText('South Field')).toBeVisible();
+    expect(screen.queryByText('North Field')).toBeNull();
+  });
+
+  it('uses the recorded planting over the plan in the same season', () => {
+    farmState.viewingSeason = 2027;
+    farmState.fields = [{ ...originalFields[0], plannedCrops: { 2027: 'Corn' } }];
+    farmState.plantRecords = [{
+      id: 'plant-1', fieldId: 'field-1', fieldName: 'North Field', crop: 'Wheat', seasonYear: 2027,
+      plantDate: '2026-10-02', timestamp: 1, deleted_at: null,
+    } as PlantRecord];
+
+    render(<Index />);
+    expect(screen.getByRole('button', { name: 'Wheat: 29 AC' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Corn: 29 AC' })).toBeNull();
   });
 });
