@@ -84,6 +84,7 @@ Codemagic secret.txt
 /vite.config.js
 supabase/functions/**/*.js
 recent_changes*.diff
+/tincan/
 /query.sql
 /migrations2025*.sql
 Claude outputs/

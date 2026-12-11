@@ -1,4 +1,8 @@
 import { useId, useMemo, useState } from 'react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -17,10 +21,15 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
   const { farm_id, viewingSeason, seasonOptions, setViewingSeason, isOnline } = useFarm();
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const seasonId = useId();
 
   return (
-    <Dialog open onOpenChange={open => { if (!open && !busy && !dirty) onClose(); }}>
+    <Dialog open onOpenChange={open => {
+      if (open || busy) return;
+      if (dirty) setConfirmDiscard(true);
+      else onClose();
+    }}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Crop Plan · {viewingSeason}</DialogTitle>
@@ -46,6 +55,18 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
           onBusyChange={setBusy}
           onDirtyChange={setDirty}
         />
+        <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Discard changes?</AlertDialogTitle>
+              <AlertDialogDescription>Your unsaved crop plan edits will be lost.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep editing</AlertDialogCancel>
+              <AlertDialogAction onClick={onClose}>Discard and close</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
@@ -68,13 +89,13 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
 
   const acres = useMemo(() => buildDisplayFieldAcreMap(fields, cluAssignments), [fields, cluAssignments]);
   const priorCrops = useMemo(() => {
-    const crops = new Map<string, string>();
+    const crops = new Map<string, { crop: string; seasonYear: number }>();
     const previousPlantings = plantRecords.filter(record =>
-      record.seasonYear === viewingSeason - 1 && !record.deleted_at
+      record.seasonYear < viewingSeason && !record.deleted_at
       && record.crop && (record.cropStatus ?? 'Planted') === 'Planted',
-    ).sort(compareWorkDateDesc);
-    for (const record of previousPlantings) {
-      if (record.crop && !crops.has(record.fieldId)) crops.set(record.fieldId, record.crop);
+    ).sort((a, b) => b.seasonYear - a.seasonYear || compareWorkDateDesc(a, b));
+    for (const { fieldId, crop, seasonYear } of previousPlantings) {
+      if (crop && !crops.has(fieldId)) crops.set(fieldId, { crop, seasonYear });
     }
     return crops;
   }, [plantRecords, viewingSeason]);
@@ -168,6 +189,7 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
           const cropId = `${inputId}-crop-${field.id}`;
           const checkboxId = `${inputId}-select-${field.id}`;
           const priorCrop = priorCrops.get(field.id);
+          const savedCrop = field.plannedCrops?.[viewingSeason] ?? '';
           return (
             <div key={field.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
               <label htmlFor={checkboxId} className="flex min-h-11 min-w-11 items-center justify-center">
@@ -180,8 +202,11 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
               <div className="min-w-0">
                 <Label htmlFor={cropId} className="break-words">{field.name}<span className="sr-only"> planned crop</span></Label>
                 <p className="text-xs text-muted-foreground">
-                  {formatMeasurement(acres, 'acres')}{priorCrop && ` · ${viewingSeason - 1} ${priorCrop}`}
+                  {formatMeasurement(acres, 'acres')}{priorCrop && ` · Last planted ${priorCrop.seasonYear} ${priorCrop.crop}`}
                 </p>
+                {draft[field.id] !== undefined && crop !== savedCrop && (
+                  <p className="text-xs text-muted-foreground">Saved plan · {savedCrop || 'Unassigned'}</p>
+                )}
               </div>
               <Input id={cropId} name={cropId} value={crop} placeholder="Unassigned" maxLength={100}
                 className="col-start-2 sm:col-start-auto"

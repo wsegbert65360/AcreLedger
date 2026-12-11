@@ -10,6 +10,8 @@ import { isUnknownMutationOutcome } from '@/lib/mutationOutcome';
 import { formatMeasurement } from '@/utils/numbers';
 import { isValidViewingSeason, MIN_SEASON_YEAR } from '@/lib/seasonYears';
 import { canonicalPlannedCrop } from '@/lib/cropColors';
+import { fetchAllPages } from '@/lib/fetchAllPages';
+import type { FieldRow } from '@/types/database';
 import type { FieldCluAssignment } from '@/types/fsaTract';
 
 function restoreAtIndex<T>(
@@ -330,7 +332,22 @@ export function useFieldsAndBins({
     } catch (error) {
       applyPlans(previousPlans);
       const conflict = typeof error === 'object' && error !== null && 'code' in error && error.code === '40001';
-      toast.error(conflict ? 'The plan changed on another device. Refresh and review your changes.' : 'Could not save the crop plan. Please try again.');
+      if (!conflict) {
+        toast.error('Could not save the crop plan. Please try again.');
+        return false;
+      }
+
+      try {
+        const { rows, error: refreshError } = await fetchAllPages<Pick<FieldRow, 'id' | 'planned_crops'>>((from, to) =>
+          supabase.from('fields').select('id,planned_crops')
+            .eq('farm_id', farm_id).is('deleted_at', null).order('id').range(from, to)
+        );
+        if (refreshError) throw refreshError;
+        applyPlans(new Map(rows.map(row => [row.id, row.planned_crops ?? undefined])));
+        toast.error('The saved plan changed on another device. Review the updated plan and save again.');
+      } catch {
+        toast.error('Could not refresh the Crop Plan. Your edits are still here. Please try again.');
+      }
       return false;
     } finally {
       isFieldMutating.current = false;

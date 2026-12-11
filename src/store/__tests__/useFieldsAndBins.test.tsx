@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bin, Field, FertilizerRecipe, SavedSeed, SprayRecipe } from '@/types/farm';
 import type { FieldCluAssignment } from '@/types/fsaTract';
 import { useStatefulArray } from '@/test/hookTestHarness';
+import { createSupabaseMock } from '@/test/supabaseMock';
 
 const fieldService = {
   createField: vi.fn(), updateField: vi.fn(), softDeleteField: vi.fn(),
@@ -13,13 +14,14 @@ const binService = {
 };
 const enqueueMutation = vi.fn();
 const enqueueMutations = vi.fn();
+const cloud = createSupabaseMock();
 
 vi.doMock('@/services/fieldService', () => ({ fieldService }));
 vi.doMock('@/services/binService', () => ({ binService }));
 vi.doMock('@/lib/syncQueue', () => ({ syncQueue: { enqueueMutation, enqueueMutations, shouldQueueWrite: vi.fn(async (online: boolean) => !online), kickReplay: vi.fn() } }));
-vi.doMock('@/lib/supabase', () => ({ supabase: { from: vi.fn() } }));
+vi.doMock('@/lib/supabase', () => ({ supabase: cloud.client }));
 vi.doMock('@/lib/mappers', () => ({
-  mapFieldToDb: vi.fn((value: Field) => ({ ...value })),
+  mapFieldToDb: vi.fn((value: Field) => ({ ...value, planned_crops: value.plannedCrops })),
   mapBinToDb: vi.fn((value: Bin) => ({ ...value })),
   mapSeedToDb: vi.fn((value: unknown) => value),
   mapRecipeToDb: vi.fn((value: unknown) => value),
@@ -72,7 +74,7 @@ function renderStore(options: {
     const fertilizerRecipes = useStatefulArray<FertilizerRecipe>([]);
     const ops = useFieldsAndBins({
       getBinTotal: () => options.total ?? 0,
-      farm_id: 'farm-1', fields: fields.value, bins: bins.value,
+      farm_id: 'farm-1', activeSeason: 2026, viewingSeason: 2027, fields: fields.value, bins: bins.value,
       savedSeeds: seeds.value, sprayRecipes: sprayRecipes.value,
       fertilizerRecipes: fertilizerRecipes.value, cluAssignments: assignments.value,
       setFields: fields.setValue, setBins: bins.setValue, setSavedSeeds: seeds.setValue,
@@ -98,11 +100,32 @@ describe('bin inventory guard', () => {
 describe('useFieldsAndBins safety', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    cloud.reset();
     enqueueMutation.mockResolvedValue(undefined);
     enqueueMutations.mockResolvedValue(undefined);
     fieldService.updateField.mockResolvedValue({ count: 1, error: null });
     fieldService.softDeleteField.mockResolvedValue({ count: 1, error: null });
     binService.updateBin.mockResolvedValue({ count: 1, error: null });
+  });
+
+  it('refreshes the saved crop after a conflict and uses it on the next save', async () => {
+    const { result } = renderStore({ fields: [field({ plannedCrops: { 2027: 'Wheat' } })] });
+    cloud.setRpcResult({ error: { code: '40001', message: 'Crop plan changed' } });
+    cloud.setResult({ data: [{ id: 'field-1', planned_crops: { 2027: 'Soybean' } }] });
+
+    await act(async () => expect(await result.current.ops.saveCropPlan({ 'field-1': 'Corn' })).toBe(false));
+    expect(result.current.fields.value[0].plannedCrops).toEqual({ 2027: 'Soybean' });
+    expect(cloud.fns.eq).toHaveBeenCalledWith('farm_id', 'farm-1');
+    expect(cloud.fns.is).toHaveBeenCalledWith('deleted_at', null);
+
+    cloud.setRpcResult({ data: { 'field-1': { 2027: 'Corn' } }, error: null });
+    await act(async () => expect(await result.current.ops.saveCropPlan({ 'field-1': 'Corn' })).toBe(true));
+    expect(cloud.fns.rpc).toHaveBeenLastCalledWith('save_field_crop_plan', {
+      p_farm_id: 'farm-1',
+      p_season_year: 2027,
+      p_changes: { 'field-1': { crop: 'Corn', previous_crop: 'Soybean' } },
+    });
+    expect(result.current.fields.value[0].plannedCrops).toEqual({ 2027: 'Corn' });
   });
 
   it('keeps an online field update when exactly one row changes', async () => {

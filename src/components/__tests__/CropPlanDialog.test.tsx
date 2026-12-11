@@ -1,18 +1,31 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import type { Field } from '@/types/farm';
 import CropPlanDialog from '../CropPlanDialog';
 
-const { saveCropPlan } = vi.hoisted(() => ({ saveCropPlan: vi.fn().mockResolvedValue(true) }));
+type TestField = Pick<Field, 'id' | 'name' | 'acreage' | 'deleted_at' | 'plannedCrops'>;
+
+const { saveCropPlan, getFields } = vi.hoisted(() => ({
+  saveCropPlan: vi.fn().mockResolvedValue(true),
+  getFields: vi.fn((): TestField[] => [
+    { id: 'north', name: 'North', acreage: 40, deleted_at: null, plannedCrops: { 2026: 'Wheat' } },
+    { id: 'south', name: 'South', acreage: 60, deleted_at: null },
+  ]),
+}));
 
 vi.mock('@/store/farmStore', () => ({
   useFarm: () => ({
     farm_id: 'farm',
-    fields: [
-      { id: 'north', name: 'North', acreage: 40, deleted_at: null, plannedCrops: { 2026: 'Wheat' } },
-      { id: 'south', name: 'South', acreage: 60, deleted_at: null },
-    ],
+    fields: getFields(),
     cluAssignments: [],
-    plantRecords: [],
+    plantRecords: [
+      { fieldId: 'north', seasonYear: 2024, crop: 'Corn', plantDate: '2024-05-01', deleted_at: null },
+      { fieldId: 'north', seasonYear: 2025, crop: 'Wheat', plantDate: '2024-10-01', deleted_at: null },
+      { fieldId: 'north', seasonYear: 2025, crop: 'Soybean', plantDate: '2025-06-01', deleted_at: null },
+      { fieldId: 'north', seasonYear: 2026, crop: 'Corn', cropStatus: 'Prevented Planting', deleted_at: null },
+      { fieldId: 'north', seasonYear: 2026, crop: 'Wheat', deleted_at: '2026-07-01' },
+      { fieldId: 'north', seasonYear: 2027, crop: 'Corn', deleted_at: null },
+    ],
     seasonOptions: [2027, 2026],
     viewingSeason: 2027,
     isOnline: true,
@@ -51,4 +64,53 @@ it('saves a typed soybean spelling as Soybean and totals both spellings together
   expect(north).toHaveValue('Soybean');
   fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
   await waitFor(() => expect(saveCropPlan).toHaveBeenCalledWith({ north: 'Soybean', south: 'Soybeans' }));
+});
+
+it.each(['Close', 'Escape', 'outside tap'])('confirms before discarding edits via %s', async method => {
+  const onClose = vi.fn();
+  render(<CropPlanDialog onClose={onClose} />);
+  const north = screen.getByLabelText('North planned crop');
+  fireEvent.change(north, { target: { value: 'Corn' } });
+
+  if (method === 'Close') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  if (method === 'Escape') fireEvent.keyDown(north, { key: 'Escape' });
+  if (method === 'outside tap') {
+    await waitFor(() => {
+      fireEvent.pointerDown(document.body);
+      expect(screen.getByRole('alertdialog', { name: 'Discard changes?' })).toBeVisible();
+    });
+  }
+
+  const confirmation = screen.getByRole('alertdialog', { name: 'Discard changes?' });
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Keep editing' }));
+  expect(north).toHaveValue('Corn');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard and close' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('shows the latest actual crop before the selected season, even after a gap', () => {
+  render(<CropPlanDialog onClose={vi.fn()} />);
+  expect(screen.getByText(/Last planted 2025 Soybean/)).toBeVisible();
+  expect(screen.getAllByText(/Last planted/)).toHaveLength(1);
+});
+
+it('keeps typed edits while showing the refreshed saved crop after a conflict', async () => {
+  saveCropPlan.mockClear();
+  const { rerender } = render(<CropPlanDialog onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
+
+  saveCropPlan.mockResolvedValueOnce(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeEnabled());
+
+  getFields.withImplementation(() => [
+    { id: 'north', name: 'North', acreage: 40, deleted_at: null, plannedCrops: { 2026: 'Wheat', 2027: 'Soybean' } },
+  ], () => {
+    rerender(<CropPlanDialog onClose={vi.fn()} />);
+    expect(screen.getByLabelText('North planned crop')).toHaveValue('Corn');
+    expect(screen.getByText('Saved plan · Soybean')).toBeVisible();
+  });
 });
