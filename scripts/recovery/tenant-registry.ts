@@ -98,7 +98,7 @@ export const TENANT_REGISTRY: TenantTable[] = [
     restoreOrder: 30,
     primaryKeys: ["id"],
     includeInTenantBundle: true,
-    notes: "Farm-owned field rows, including soft-deleted tombstones.",
+    notes: "Farm-owned field rows, including season-keyed crop plans and soft-deleted tombstones.",
   },
   {
     schema: "public",

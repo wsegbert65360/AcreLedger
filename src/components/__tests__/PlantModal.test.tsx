@@ -97,6 +97,24 @@ describe('PlantModal acreage defaults', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCluAssignments = [];
+    mockPlantRecords = [];
+  });
+
+  it('prefills the planned crop only for a new planting in the viewed season', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Soybeans', 2027: 'Wheat' } };
+    const { rerender } = render(<PlantModal field={plannedField} open onClose={vi.fn()} />);
+
+    expect(screen.getByLabelText('CROP TYPE')).toHaveValue('Soybeans');
+    fireEvent.change(screen.getByLabelText('CROP TYPE'), { target: { value: 'Corn' } });
+    expect(screen.getByLabelText('CROP TYPE')).toHaveValue('Corn');
+
+    const existing: PlantRecord = {
+      id: 'plant-1', fieldId: field.id, fieldName: field.name, farm_id: field.farm_id,
+      crop: 'Corn', seedVariety: 'Hybrid', acreage: 80, timestamp: 0, seasonYear: 2026,
+      deleted_at: null,
+    };
+    rerender(<PlantModal field={plannedField} open onClose={vi.fn()} initialData={existing} />);
+    expect(screen.getByLabelText('CROP TYPE')).toHaveValue('Corn');
   });
 
   it('refreshes untouched planted acres when CLU assignments load after opening', async () => {

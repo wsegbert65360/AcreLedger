@@ -1,0 +1,206 @@
+import { useId, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { canonicalPlannedCrop } from '@/lib/cropColors';
+import { buildDisplayFieldAcreMap } from '@/lib/fieldAcreage';
+import { useFarm } from '@/store/farmStore';
+import { compareWorkDateDesc } from '@/utils/dates';
+import { formatMeasurement } from '@/utils/numbers';
+
+interface CropPlanDialogProps {
+  onClose: () => void;
+}
+
+export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
+  const { farm_id, viewingSeason, seasonOptions, setViewingSeason, isOnline } = useFarm();
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const seasonId = useId();
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy && !dirty) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Crop Plan · {viewingSeason}</DialogTitle>
+          <DialogDescription>Plan crops by field before planting.</DialogDescription>
+        </DialogHeader>
+        <div className="flex items-center gap-3">
+          <Label htmlFor={seasonId}>Season</Label>
+          <select
+            id={seasonId}
+            name="crop-plan-season"
+            value={viewingSeason}
+            disabled={busy || dirty}
+            onChange={event => setViewingSeason(Number(event.target.value))}
+            className="h-11 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {seasonOptions.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
+        </div>
+        {!isOnline && <p role="status" className="text-sm text-muted-foreground">Connect to the internet to save crop plan changes.</p>}
+        <CropPlanFields
+          key={`${farm_id}-${viewingSeason}`}
+          busy={busy}
+          onBusyChange={setBusy}
+          onDirtyChange={setDirty}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface CropPlanFieldsProps {
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}
+
+function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsProps) {
+  const { fields, cluAssignments, viewingSeason, plantRecords, saveCropPlan, isOnline } = useFarm();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkCrop, setBulkCrop] = useState('');
+  const [search, setSearch] = useState('');
+  const inputId = useId();
+  const dirty = Object.keys(draft).length > 0;
+
+  const acres = useMemo(() => buildDisplayFieldAcreMap(fields, cluAssignments), [fields, cluAssignments]);
+  const priorCrops = useMemo(() => {
+    const crops = new Map<string, string>();
+    const previousPlantings = plantRecords.filter(record =>
+      record.seasonYear === viewingSeason - 1 && !record.deleted_at
+      && record.crop && (record.cropStatus ?? 'Planted') === 'Planted',
+    ).sort(compareWorkDateDesc);
+    for (const record of previousPlantings) {
+      if (record.crop && !crops.has(record.fieldId)) crops.set(record.fieldId, record.crop);
+    }
+    return crops;
+  }, [plantRecords, viewingSeason]);
+
+  const rows = fields.filter(field => field.deleted_at === null).map(field => ({
+    field,
+    crop: draft[field.id] ?? field.plannedCrops?.[viewingSeason] ?? '',
+    acres: acres.get(field.id) ?? 0,
+  })).sort((a, b) => a.field.name.localeCompare(b.field.name));
+  const totals = new Map<string, { label: string; acres: number }>();
+  let unassignedAcres = 0;
+  for (const row of rows) {
+    const label = canonicalPlannedCrop(row.crop);
+    if (label) {
+      const key = label.toLowerCase();
+      const total = totals.get(key);
+      totals.set(key, { label: total?.label ?? label, acres: (total?.acres ?? 0) + row.acres });
+    } else {
+      unassignedAcres += row.acres;
+    }
+  }
+  const visibleRows = rows.filter(({ field }) => field.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const allVisibleSelected = visibleRows.length > 0 && visibleRows.every(({ field }) => selected.includes(field.id));
+
+  function updateDraft(ids: string[], value: string) {
+    const next = { ...draft };
+    for (const { field } of rows) {
+      if (!ids.includes(field.id)) continue;
+      if (value === (field.plannedCrops?.[viewingSeason] ?? '')) delete next[field.id];
+      else next[field.id] = value;
+    }
+    setDraft(next);
+    onDirtyChange(Object.keys(next).length > 0);
+  }
+
+  function resetDraft() {
+    setDraft({});
+    onDirtyChange(false);
+  }
+
+  async function save() {
+    onBusyChange(true);
+    try {
+      if (await saveCropPlan(draft)) resetDraft();
+    } finally {
+      onBusyChange(false);
+    }
+  }
+
+  return (
+    <>
+      <dl aria-label="Planned acreage" className="flex flex-wrap gap-2 text-sm">
+        {[...totals.values(), { label: 'Unassigned', acres: unassignedAcres }].map(({ label, acres }, index) => (
+          <div key={index} className="rounded-md bg-muted px-3 py-1.5">
+            <dt className="inline text-muted-foreground">{label} </dt>
+            <dd className="inline font-semibold">{formatMeasurement(acres, 'acres')}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <Label htmlFor={`${inputId}-search`}>Find a field</Label>
+        <Input id={`${inputId}-search`} name="crop-plan-search" type="search" value={search}
+          onChange={event => setSearch(event.target.value)} className="mt-1" />
+      </div>
+      <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
+        <legend className="px-1 text-sm font-medium">Bulk update</legend>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="outline" disabled={visibleRows.length === 0} onClick={() => {
+            const visibleIds = visibleRows.map(({ field }) => field.id);
+            setSelected(allVisibleSelected
+              ? selected.filter(id => !visibleIds.includes(id))
+              : [...new Set([...selected, ...visibleIds])]);
+          }}>
+            {allVisibleSelected ? 'Deselect visible fields' : 'Select visible fields'}
+          </Button>
+          <span className="text-sm text-muted-foreground">{selected.length} selected</span>
+        </div>
+        <Label htmlFor={`${inputId}-bulk`}>Crop for selected fields</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input id={`${inputId}-bulk`} name="bulk-planned-crop" value={bulkCrop} maxLength={100}
+            className="min-w-32 flex-1" onChange={event => setBulkCrop(event.target.value)} />
+          <Button type="button" variant="secondary" disabled={!selected.length || !bulkCrop.trim()}
+            onClick={() => updateDraft(selected, canonicalPlannedCrop(bulkCrop))}>Apply crop</Button>
+          <Button type="button" variant="outline" disabled={!selected.length}
+            onClick={() => updateDraft(selected, '')}>Clear crop</Button>
+        </div>
+      </fieldset>
+      <fieldset disabled={busy} className="divide-y divide-border rounded-lg border">
+        <legend className="sr-only">Planned crops by field</legend>
+        {visibleRows.map(({ field, crop, acres }) => {
+          const cropId = `${inputId}-crop-${field.id}`;
+          const checkboxId = `${inputId}-select-${field.id}`;
+          const priorCrop = priorCrops.get(field.id);
+          return (
+            <div key={field.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
+              <label htmlFor={checkboxId} className="flex min-h-11 min-w-11 items-center justify-center">
+                <input type="checkbox" id={checkboxId} name={checkboxId} className="size-4 accent-primary"
+                  checked={selected.includes(field.id)}
+                  onChange={event => setSelected(event.target.checked
+                    ? [...selected, field.id] : selected.filter(id => id !== field.id))} />
+                <span className="sr-only">Select {field.name} for bulk update</span>
+              </label>
+              <div className="min-w-0">
+                <Label htmlFor={cropId} className="break-words">{field.name}<span className="sr-only"> planned crop</span></Label>
+                <p className="text-xs text-muted-foreground">
+                  {formatMeasurement(acres, 'acres')}{priorCrop && ` · ${viewingSeason - 1} ${priorCrop}`}
+                </p>
+              </div>
+              <Input id={cropId} name={cropId} value={crop} placeholder="Unassigned" maxLength={100}
+                className="col-start-2 sm:col-start-auto"
+                onChange={event => updateDraft([field.id], event.target.value)}
+                onBlur={event => {
+                  const canonical = canonicalPlannedCrop(event.target.value);
+                  if (canonical !== event.target.value) updateDraft([field.id], canonical);
+                }} />
+            </div>
+          );
+        })}
+        {visibleRows.length === 0 && <p className="p-3 text-sm text-muted-foreground">No fields match your search.</p>}
+      </fieldset>
+      <div className="flex flex-wrap justify-end gap-2">
+        {dirty && <Button type="button" variant="outline" disabled={busy} onClick={resetDraft}>Discard changes</Button>}
+        <Button type="button" disabled={!dirty || busy || !isOnline} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Save crop plan'}
+        </Button>
+      </div>
+    </>
+  );
+}

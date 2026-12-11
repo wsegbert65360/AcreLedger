@@ -247,7 +247,8 @@ export const mapFieldFromDb = (db: FieldRow): Field => ({
     cluNumbers: (db.clu_numbers as string[] | undefined) ?? undefined,
     farm_id: db.farm_id,
     deleted_at: db.deleted_at ?? null,
-    notes: safeStr(db.notes)
+    notes: safeStr(db.notes),
+    plannedCrops: db.planned_crops ?? undefined,
 });
 
 export const mapPlantFromDb = (db: PlantRecordRow): PlantRecord => ({
@@ -822,7 +823,7 @@ export const mapCattleTreatmentToDb = (item: CattleTreatment): Record<string, un
     };
 };
 
-export const mapFieldToDb = (f: Field) => {
+export const mapFieldToDb = (f: Field, { includeCropPlan = false } = {}) => {
     validateRequired(f, ['id', 'farm_id', 'name'], 'mapFieldToDb');
     // propertyIdentifiers (us-fsa) are canonical; legacy fsa* fields are the
     // read-compat shim. Either write path persists to the same fsa columns.
@@ -845,9 +846,10 @@ export const mapFieldToDb = (f: Field) => {
         boundary: f.boundary,
         cluNumbers: f.cluNumbers,
         deleted_at: f.deleted_at,
-        notes: f.notes
+        notes: f.notes,
+        plannedCrops: includeCropPlan ? f.plannedCrops : undefined,
     };
-    fieldSchema.parse(appShape);
+    const { plannedCrops } = fieldSchema.parse(appShape);
     return {
         id: f.id,
         farm_id: f.farm_id,
@@ -869,7 +871,8 @@ export const mapFieldToDb = (f: Field) => {
         boundary: f.boundary ?? null,
         clu_numbers: f.cluNumbers ?? null,
         deleted_at: f.deleted_at ?? null,
-        notes: f.notes ?? null
+        notes: f.notes ?? null,
+        ...(plannedCrops ? { planned_crops: plannedCrops } : {}),
     };
 };
 

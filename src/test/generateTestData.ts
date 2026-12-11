@@ -131,6 +131,7 @@ export function generateFields(count = 100): Field[] {
     landlordName: pick(LANDLORD_NAMES),
     irrigationPractice: pick(['Non-Irrigated', 'Non-Irrigated', 'Non-Irrigated', 'Irrigated']) as 'Irrigated' | 'Non-Irrigated',
     intendedUse: pick(INTENDED_USES),
+    plannedCrops: i % 2 === 0 ? { [SEASON_YEAR + 1]: pick(CROPS) } : {},
     farm_id: 'test-farm',
     deleted_at: null,
   }));

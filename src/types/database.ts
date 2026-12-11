@@ -27,6 +27,7 @@ export interface FieldRow {
     clu_numbers?: string[] | null;
     deleted_at?: string | null;
     notes?: string | null;
+    planned_crops?: Record<string, string> | null;
 }
 
 export interface ProductEntry {

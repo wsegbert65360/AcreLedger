@@ -64,6 +64,7 @@ interface PlantModalProps {
 export default function PlantModal({ field, open, onClose, initialData, mode = 'edit' }: PlantModalProps) {
   const isDuplicate = mode === 'duplicate' && !!initialData;
   const { addPlantRecord, updatePlantRecord, plantRecords, savedSeeds, cluAssignments, viewingSeason } = useFarm();
+  const plannedCrop = field.plannedCrops?.[viewingSeason] ?? '';
   const displayFieldAcres = getDisplayFieldAcres(field, cluAssignments);
   const fieldIntendedUse = field.intendedUse || '';
   const fieldProducerShare = field.producerShare != null ? field.producerShare.toString() : '100';
@@ -133,8 +134,9 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
       field.id,
       'plantDate',
       record => (record.cropStatus ?? 'Planted') === 'Planted' && record.seasonYear === viewingSeason
+        && (!plannedCrop || record.crop?.trim().toLowerCase() === plannedCrop.toLowerCase())
     );
-  }, [carryForwardSource, field.id, initialData, plantRecords, viewingSeason]);
+  }, [carryForwardSource, field.id, initialData, plannedCrop, plantRecords, viewingSeason]);
 
   useEffect(() => {
     if (!open) return;
@@ -155,7 +157,7 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
       setMemo(initialData.memo || '');
     } else {
       setSeedVariety(carryForwardSource ? '' : (suggestedPlanting?.seedVariety || ''));
-      setCrop(carryForwardSource ? '' : (suggestedPlanting?.crop || ''));
+      setCrop(plannedCrop || (carryForwardSource ? '' : suggestedPlanting?.crop || ''));
       setIntendedUse(fieldIntendedUse);
       setProducerShare(fieldProducerShare);
       setIrrigationPractice(fieldIrrigationPractice);
@@ -169,7 +171,7 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
     }
     // Depend only on open/initialData primitives per AGENTS.md (do not depend on `field` object reference).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialData?.id, field.id, fieldIntendedUse, fieldIrrigationPractice, fieldProducerShare, open, isDuplicate, carryForwardSource?.id]);
+  }, [initialData?.id, field.id, fieldIntendedUse, fieldIrrigationPractice, fieldProducerShare, open, isDuplicate, carryForwardSource?.id, viewingSeason]);
 
   const carryForwardDetails = useCallback(() => {
     if (!carryForwardSource) return;
@@ -181,9 +183,9 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
 
   const clearCarryDetails = useCallback(() => {
     setSeedVariety('');
-    setCrop('');
+    setCrop(plannedCrop);
     setCarryStatus('hidden');
-  }, []);
+  }, [plannedCrop]);
 
   // CLU assignments can finish hydrating after a new-record modal opens. Refresh
   // the default only until the farmer edits it; existing and duplicated records
@@ -315,7 +317,7 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
                 type="button"
                 onClick={() => {
                   setSeedVariety('');
-                  setCrop('');
+                  setCrop(plannedCrop);
                 }}
                 className="text-plant hover:underline font-bold"
               >
@@ -364,6 +366,9 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
           </div>
           <div>
             <Label htmlFor="cropType" className="text-muted-foreground font-mono text-xs">CROP TYPE</Label>
+            {!initialData && plannedCrop && (
+              <p className="text-xs text-muted-foreground">Planned crop for {viewingSeason} · {plannedCrop}</p>
+            )}
             <Input
               id="cropType"
               name="cropType"

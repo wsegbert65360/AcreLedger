@@ -67,6 +67,7 @@ export interface Field {
     fertilized: number;
   };
   notes?: string;
+  plannedCrops?: Record<string, string>;
 }
 
 export interface PlantRecord {

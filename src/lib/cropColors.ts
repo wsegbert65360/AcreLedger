@@ -84,6 +84,16 @@ export function normalizeCropName(crop: string): string {
   return crop.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/**
+ * Crop Plan names: soybean spellings ("Soybeans", "soy beans", "Soy", "Soya")
+ * save as "Soybean" so plan totals don't split one crop. Bare "beans" is left
+ * alone because it can mean dry or edible beans.
+ */
+export function canonicalPlannedCrop(crop: string): string {
+  const trimmed = crop.trim();
+  return /^(soy|soya|soy ?beans?|soya ?beans?)$/.test(normalizeCropName(trimmed)) ? 'Soybean' : trimmed;
+}
+
 export function getCropColorKey(crop: string | undefined | null): Exclude<CropColorKey, 'other'> | null {
   if (!crop?.trim()) return null;
   const normalized = normalizeCropName(crop);

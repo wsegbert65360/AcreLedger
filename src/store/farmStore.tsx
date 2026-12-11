@@ -178,6 +178,7 @@ interface FarmState {
   /** Operations for managing field definitions */
   addField: (field: Omit<Field, 'id' | 'farm_id'>, requestedId?: string) => Promise<boolean>;
   updateField: (field: Field) => Promise<boolean>;
+  saveCropPlan: (crops: Record<string, string>) => Promise<boolean>;
   /**
    * Notes-only unmount flush for FieldNotes. Serializes behind an in-flight
    * field update so newer keystrokes cannot lose to an older autosave draft.
@@ -1103,7 +1104,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   }, [binTotals]);
 
   const entityOps = useFieldsAndBins({
-    farm_id, fields, bins, getBinTotal, savedSeeds, sprayRecipes, fertilizerRecipes, cluAssignments,
+    farm_id, activeSeason, viewingSeason, fields, bins, getBinTotal, savedSeeds, sprayRecipes, fertilizerRecipes, cluAssignments,
     setFields, setBins,
     setSavedSeeds,
     setFertilizerRecipes,
@@ -1178,9 +1179,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       fertilizerApplications,
       tillageRecords,
       grainMovements,
+      fields.flatMap(field => Object.keys(field.plannedCrops ?? {}).map(year => ({ seasonYear: Number(year) }))),
     ]);
   }, [
     activeSeason,
+    fields,
     plantRecords,
     sprayRecords,
     harvestRecords,

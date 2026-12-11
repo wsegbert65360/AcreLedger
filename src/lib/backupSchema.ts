@@ -69,6 +69,10 @@ export const fieldSchema = z.object({
   farm_id: z.string(),
   deleted_at: z.string().nullable().optional(),
   notes: z.string().optional(),
+  plannedCrops: z.record(
+    z.string().regex(/^[2-9]\d{3}$/),
+    z.string().trim().min(1).max(100),
+  ).optional(),
 }).strict();
 
 export const binSchema = z.object({

@@ -8,6 +8,8 @@ import { mapFieldToDb, mapBinToDb, mapSeedToDb, mapRecipeToDb, mapFertilizerReci
 import { syncQueue } from '@/lib/syncQueue';
 import { isUnknownMutationOutcome } from '@/lib/mutationOutcome';
 import { formatMeasurement } from '@/utils/numbers';
+import { isValidViewingSeason, MIN_SEASON_YEAR } from '@/lib/seasonYears';
+import { canonicalPlannedCrop } from '@/lib/cropColors';
 import type { FieldCluAssignment } from '@/types/fsaTract';
 
 function restoreAtIndex<T>(
@@ -25,6 +27,8 @@ function restoreAtIndex<T>(
 
 interface UseFieldsAndBinsArgs {
   farm_id: string | null;
+  activeSeason?: number;
+  viewingSeason?: number;
   fields: Field[];
   bins: Bin[];
   getBinTotal: (binId: string) => number;
@@ -43,7 +47,7 @@ interface UseFieldsAndBinsArgs {
 }
 
 export function useFieldsAndBins({
-  farm_id, fields, bins, getBinTotal, savedSeeds, sprayRecipes, fertilizerRecipes, cluAssignments,
+  farm_id, activeSeason, viewingSeason, fields, bins, getBinTotal, savedSeeds, sprayRecipes, fertilizerRecipes, cluAssignments,
   setFields, setBins,
   setSavedSeeds, setSprayRecipes,
   setFertilizerRecipes, setCluAssignments,
@@ -78,7 +82,7 @@ export function useFieldsAndBins({
     
     let mapped: ReturnType<typeof mapFieldToDb>;
     try {
-      mapped = mapFieldToDb(newField);
+      mapped = mapFieldToDb(newField, { includeCropPlan: true });
     } catch (err) {
       console.error('mapFieldToDb failed:', err);
       toast.error('Failed to prepare field — check inputs.');
@@ -198,7 +202,9 @@ export function useFieldsAndBins({
     // rollback correctness (same pattern as useGrainMovements).
     const previous = fields.find(item => item.id === f.id);
 
-    setFields(prev => prev.map(existing => existing.id === f.id ? f : existing));
+    setFields(prev => prev.map(existing => existing.id === f.id
+      ? { ...f, plannedCrops: existing.plannedCrops }
+      : existing));
 
     try {
       if (await syncQueue.shouldQueueWrite(isOnline, farm_id, [{ tableName: 'fields', id: mapped.id }])) {
@@ -266,6 +272,70 @@ export function useFieldsAndBins({
       settleFieldMutation();
     }
   }, [farm_id, fields, setFields, isOnline, onMutation]);
+
+  const saveCropPlan = useCallback(async (crops: Record<string, string>): Promise<boolean> => {
+    if (!farm_id) {
+      toast.error('No farm selected');
+      return false;
+    }
+    if (!isOnline || isFieldMutating.current || activeSeason == null || viewingSeason == null
+      || viewingSeason < MIN_SEASON_YEAR || !isValidViewingSeason(viewingSeason, activeSeason)) {
+      toast.error('Crop plan cannot be saved right now.');
+      return false;
+    }
+
+    const changes: Record<string, { crop: string | null; previous_crop: string | null }> = {};
+    const previousPlans = new Map<string, Field['plannedCrops']>();
+    const nextPlans = new Map<string, Field['plannedCrops']>();
+    const year = String(viewingSeason);
+    try {
+      for (const [id, input] of Object.entries(crops)) {
+        const field = fields.find(item => item.id === id && item.farm_id === farm_id && item.deleted_at === null);
+        if (!field) throw new Error('Field unavailable');
+        const crop = canonicalPlannedCrop(input) || null;
+        const previousCrop = field.plannedCrops?.[year] ?? null;
+        if (crop === previousCrop) continue;
+        const plannedCrops = { ...field.plannedCrops };
+        if (crop === null) delete plannedCrops[year];
+        else plannedCrops[year] = crop;
+        const mapped = mapFieldToDb({ ...field, plannedCrops }, { includeCropPlan: true });
+        changes[id] = { crop: mapped.planned_crops?.[year] ?? null, previous_crop: previousCrop };
+        previousPlans.set(id, field.plannedCrops);
+        nextPlans.set(id, plannedCrops);
+      }
+    } catch {
+      toast.error('Check the fields and planned crop names.');
+      return false;
+    }
+    if (nextPlans.size === 0) return true;
+
+    const applyPlans = (plans: Map<string, Field['plannedCrops']>) => setFields(current => current.map(field =>
+      field.farm_id === farm_id && plans.has(field.id)
+        ? { ...field, plannedCrops: plans.get(field.id) }
+        : field
+    ));
+
+    isFieldMutating.current = true;
+    applyPlans(nextPlans);
+    try {
+      const { data, error } = await supabase.rpc('save_field_crop_plan', {
+        p_farm_id: farm_id,
+        p_season_year: viewingSeason,
+        p_changes: changes,
+      });
+      if (error) throw error;
+      applyPlans(new Map(Object.entries(data as Record<string, NonNullable<Field['plannedCrops']>>)));
+      toast.success(`Crop plan saved for ${viewingSeason}.`);
+      return true;
+    } catch (error) {
+      applyPlans(previousPlans);
+      const conflict = typeof error === 'object' && error !== null && 'code' in error && error.code === '40001';
+      toast.error(conflict ? 'The plan changed on another device. Refresh and review your changes.' : 'Could not save the crop plan. Please try again.');
+      return false;
+    } finally {
+      isFieldMutating.current = false;
+    }
+  }, [activeSeason, farm_id, fields, isOnline, setFields, viewingSeason]);
 
   // Notes-only save used by the FieldNotes unmount cleanup. Waits for any
   // in-flight field update (typically a debounce autosave carrying an older
@@ -1446,7 +1516,7 @@ export function useFieldsAndBins({
   }, [farm_id, fertilizerRecipes, setFertilizerRecipes, isOnline, onMutation]);
 
   return {
-    addField, updateField, deleteField, flushFieldNotes,
+    addField, updateField, deleteField, flushFieldNotes, saveCropPlan,
     addBin, updateBin, deleteBin,
     addSeed, deleteSeed,
     addSprayRecipe, updateSprayRecipe, deleteSprayRecipe,

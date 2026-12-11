@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Beef, MessageCircle, Settings, Tractor, Search, Plus, X } from 'lucide-react';
+import { Beef, MessageCircle, Settings, Sprout, Tractor, Search, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import SeasonSelect from '@/components/SeasonSelect';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,7 @@ import FieldList from '@/components/FieldList';
 import WeatherBar from '@/components/WeatherWidget';
 import FieldManager from '@/components/FieldManager';
 import FieldManageModal from '@/components/FieldManageModal';
+import CropPlanDialog from '@/components/CropPlanDialog';
 import Logo from '@/components/Logo';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { getCropColorStyles } from '@/lib/cropColors';
@@ -88,6 +89,7 @@ const Index = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  const [cropPlanOpen, setCropPlanOpen] = useState(false);
   const [selectedCrops, setSelectedCrops] = useState<string[]>([]);
   const [keyboardPadding, setKeyboardPadding] = useState(0);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -300,12 +302,16 @@ const Index = () => {
               <section className="rounded-2xl border border-border/70 bg-card/75 p-3.5 shadow-sm backdrop-blur-sm space-y-3">
                 <div className="flex items-center justify-between gap-3 px-0.5">
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground">Your operation</p>
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      Your operation · {allFields.length} field{allFields.length === 1 ? '' : 's'}
+                    </p>
                     <p className="font-mono text-lg font-bold tracking-tight text-foreground">{formatMeasurement(totalAcres, 'Acres')}</p>
                   </div>
-                  <span className="rounded-full border border-primary/15 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                    {allFields.length} field{allFields.length === 1 ? '' : 's'}
-                  </span>
+                  <button type="button" onClick={() => setCropPlanOpen(true)}
+                    className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-primary/20 bg-primary/10 px-3 text-sm font-semibold text-primary hover:bg-primary/15">
+                    <Sprout size={16} />
+                    Crop Plan
+                  </button>
                 </div>
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="relative min-w-0 flex-1">
@@ -424,6 +430,7 @@ const Index = () => {
       </main>
 
       <FieldManageModal open={addOpen} onClose={() => setAddOpen(false)} />
+      {cropPlanOpen && <CropPlanDialog onClose={() => setCropPlanOpen(false)} />}
       <Sheet open={manageOpen} onOpenChange={(o) => setManageOpen(o)}>
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
           <SheetHeader>

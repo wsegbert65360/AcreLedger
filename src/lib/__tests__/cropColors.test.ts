@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PlantRecord } from '@/types/farm';
-import { getCropColorKey, getFieldPlantedCrop, getPlantedCropColorStyles, normalizeCropName } from '../cropColors';
+import { canonicalPlannedCrop, getCropColorKey, getFieldPlantedCrop, getPlantedCropColorStyles, normalizeCropName } from '../cropColors';
+
+describe('canonicalPlannedCrop', () => {
+  it('saves soybean spellings as Soybean and leaves other crops trimmed', () => {
+    for (const input of ['Soybeans', 'soybean', ' SOY BEANS ', 'Soy-bean', 'soy', 'Soya', 'soya beans']) {
+      expect(canonicalPlannedCrop(input)).toBe('Soybean');
+    }
+    expect(canonicalPlannedCrop('  Corn ')).toBe('Corn');
+    expect(canonicalPlannedCrop('Dry beans')).toBe('Dry beans');
+    expect(canonicalPlannedCrop('beans')).toBe('beans');
+    expect(canonicalPlannedCrop('Soybean hay')).toBe('Soybean hay');
+    expect(canonicalPlannedCrop('   ')).toBe('');
+  });
+});
 
 function planting(overrides: Partial<PlantRecord> = {}): PlantRecord {
   return {

@@ -105,7 +105,9 @@ function wrapRestoreMapper<T>(
   );
 }
 
-export const mapFieldToDbForRestore = wrapRestoreMapper(mapFieldToDb);
+export const mapFieldToDbForRestore = wrapRestoreMapper(
+  (field: Field) => mapFieldToDb(field, { includeCropPlan: true }),
+);
 export const mapBinToDbForRestore = wrapRestoreMapper(mapBinToDb);
 export const mapPlantToDbForRestore = wrapRestoreMapper(mapPlantToDb);
 export const mapSprayToDbForRestore = wrapRestoreMapper(mapSprayToDb);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mapSprayToDb } from '@/lib/mappers';
-import { mapSprayToDbForRestore, omitUnspecifiedRestoreKeys } from '@/lib/restoreMappers';
-import type { SprayRecord } from '@/types/farm';
+import { mapFieldToDb, mapSprayToDb } from '@/lib/mappers';
+import { mapFieldToDbForRestore, mapSprayToDbForRestore, omitUnspecifiedRestoreKeys } from '@/lib/restoreMappers';
+import type { Field, SprayRecord } from '@/types/farm';
 
 function v2Spray(overrides: Partial<SprayRecord> = {}): SprayRecord {
   return {
@@ -16,6 +16,18 @@ function v2Spray(overrides: Partial<SprayRecord> = {}): SprayRecord {
 }
 
 describe('restore mapping key preservation', () => {
+  it('preserves crop plans during ordinary edits and restores when the backup includes them', () => {
+    const field: Field = {
+      id: 'field-1', farm_id: 'farm-1', name: 'North', acreage: 40,
+      lat: null, lng: null, deleted_at: null,
+    };
+    const plannedField = { ...field, plannedCrops: { 2027: 'Corn' } };
+    expect(mapFieldToDb(plannedField)).not.toHaveProperty('planned_crops');
+    expect(mapFieldToDbForRestore(field)).not.toHaveProperty('planned_crops');
+    expect(mapFieldToDbForRestore(plannedField).planned_crops).toEqual({ 2027: 'Corn' });
+    expect(mapFieldToDbForRestore({ ...field, plannedCrops: {} }).planned_crops).toEqual({});
+  });
+
   it('drops water_rate, pic, and nozzle keys when a v2 spray row never had those fields', () => {
     const source = v2Spray();
     expect('waterRate' in source).toBe(false);

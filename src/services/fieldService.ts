@@ -5,7 +5,7 @@ import { mapFieldToDb } from '@/lib/mappers';
 export const fieldService = {
     async createField(field: Omit<Field, 'id' | 'farm_id'>, id: string, farmId: string) {
         const fieldData = {
-            ...mapFieldToDb({ ...field, id, farm_id: farmId }),
+            ...mapFieldToDb({ ...field, id, farm_id: farmId }, { includeCropPlan: true }),
             farm_id: farmId
         };
         return await supabase.from('fields').insert([fieldData]).select();
