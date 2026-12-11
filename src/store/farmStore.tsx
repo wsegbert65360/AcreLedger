@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback, useRef } from 'react';
 import { Field, PlantRecord, SprayRecord, HarvestRecord, HayHarvestRecord, CustomSprayRecord, Bin, GrainMovement, SavedSeed, SprayRecipe, FertilizerApplication, FertilizerRecipe, TillageRecord, WorkRequest } from '@/types/farm';
+import type { CropPlanEdit, CropPlanSaveResult } from '@/types/farm';
 import { CluLandUse, FsaTractImport, FieldCluAssignment } from '@/types/fsaTract';
 import type { Equipment, MaintenanceLog, MaintenanceSchedule } from '@/types/equipment';
 import type { CattleEvent, CattleGroup, CattleGroupEdit, CattleMove, CattleTreatment } from '@/types/cattle';
@@ -178,7 +179,7 @@ interface FarmState {
   /** Operations for managing field definitions */
   addField: (field: Omit<Field, 'id' | 'farm_id'>, requestedId?: string) => Promise<boolean>;
   updateField: (field: Field) => Promise<boolean>;
-  saveCropPlan: (crops: Record<string, string>) => Promise<boolean>;
+  saveCropPlan: (edits: Record<string, CropPlanEdit>) => Promise<CropPlanSaveResult>;
   /**
    * Notes-only unmount flush for FieldNotes. Serializes behind an in-flight
    * field update so newer keystrokes cannot lose to an older autosave draft.

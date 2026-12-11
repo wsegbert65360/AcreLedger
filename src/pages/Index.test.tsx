@@ -305,4 +305,33 @@ describe('Your operation crop totals', () => {
     expect(screen.getByRole('button', { name: 'Wheat: 29 AC' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Corn: 29 AC' })).toBeNull();
   });
+
+  it('keeps the main planting in the summary when a partial cover crop is planted later', () => {
+    farmState.fields = [{ ...originalFields[0], acreage: 80 }];
+    farmState.plantRecords = [
+      { id: 'corn', fieldId: 'field-1', crop: 'Corn', plantDate: '2026-05-01', acreage: 80, seasonYear: 2026,
+        timestamp: 1, deleted_at: null, cropStatus: 'Planted' } as PlantRecord,
+      { id: 'rye', fieldId: 'field-1', crop: 'Rye', plantDate: '2026-10-01', acreage: 10, seasonYear: 2026,
+        timestamp: 2, deleted_at: null, cropStatus: 'Cover Crop' } as PlantRecord,
+    ];
+
+    render(<Index />);
+    expect(screen.getByRole('button', { name: 'Corn: 80 AC' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Rye:/ })).toBeNull();
+  });
+
+  it('clears the active crop filter when the last field for that crop is reassigned', () => {
+    farmState.viewingSeason = 2027;
+    const field = { ...originalFields[0], plannedCrops: { 2027: 'Corn' } };
+    farmState.fields = [field];
+    const { rerender } = render(<Index />);
+    fireEvent.click(screen.getByRole('button', { name: 'Corn: 29 AC' }));
+
+    farmState.fields = [{ ...field, plannedCrops: { 2027: 'Soybean' } }];
+    rerender(<Index />);
+
+    expect(screen.getByRole('button', { name: 'Soybean: 29 AC', pressed: false })).toBeVisible();
+    expect(screen.getByText('North Field')).toBeVisible();
+  });
+
 });

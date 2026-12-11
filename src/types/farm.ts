@@ -70,6 +70,15 @@ export interface Field {
   plannedCrops?: Record<string, string>;
 }
 
+export interface CropPlanEdit {
+  crop: string;
+  previousCrop: string | null;
+}
+
+export type CropPlanSaveResult =
+  | { status: 'saved' | 'failed' }
+  | { status: 'conflict'; savedCrops: Record<string, string | null> };
+
 export interface PlantRecord {
   id: string;
   fieldId: string;

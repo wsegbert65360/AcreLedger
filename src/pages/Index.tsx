@@ -57,7 +57,9 @@ const Index = () => {
     const totals = new Map<string, { label: string; acres: number }>();
     const cropByField = new Map<string, string>();
     const displayAcreMap = buildDisplayFieldAcreMap(allFields, cluAssignments);
-    const seasonPlantings = plantRecords.filter(record => record.seasonYear === viewingSeason);
+    const seasonPlantings = plantRecords.filter(record =>
+      record.seasonYear === viewingSeason && (record.cropStatus ?? 'Planted') === 'Planted'
+    );
 
     const rowCrops: Field[] = [];
     const pastureHay: Field[] = [];
@@ -97,9 +99,12 @@ const Index = () => {
     season: viewingSeason,
     crops: [],
   });
-  const selectedCrops = cropFilter.crops;
-  if (cropFilter.season !== viewingSeason) {
-    setCropFilter({ season: viewingSeason, crops: [] });
+  const selectedCrops = useMemo(() => {
+    if (cropFilter.season !== viewingSeason) return [];
+    return cropFilter.crops.filter(crop => cropTotals.some(([available]) => available === crop));
+  }, [cropFilter, cropTotals, viewingSeason]);
+  if (cropFilter.season !== viewingSeason || selectedCrops.length !== cropFilter.crops.length) {
+    setCropFilter({ season: viewingSeason, crops: selectedCrops });
   }
   const [keyboardPadding, setKeyboardPadding] = useState(0);
   const searchContainerRef = useRef<HTMLDivElement>(null);

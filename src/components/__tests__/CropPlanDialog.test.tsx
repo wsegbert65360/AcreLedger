@@ -6,7 +6,7 @@ import CropPlanDialog from '../CropPlanDialog';
 type TestField = Pick<Field, 'id' | 'name' | 'acreage' | 'deleted_at' | 'plannedCrops'>;
 
 const { saveCropPlan, getFields } = vi.hoisted(() => ({
-  saveCropPlan: vi.fn().mockResolvedValue(true),
+  saveCropPlan: vi.fn().mockResolvedValue({ status: 'saved' }),
   getFields: vi.fn((): TestField[] => [
     { id: 'north', name: 'North', acreage: 40, deleted_at: null, plannedCrops: { 2026: 'Wheat' } },
     { id: 'south', name: 'South', acreage: 60, deleted_at: null },
@@ -48,7 +48,7 @@ it('totals the viewed plan and saves a bulk assignment only for the selected fie
   expect(totals.getByText('60 acres')).toBeVisible();
   expect(screen.getByLabelText('South planned crop')).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
-  await waitFor(() => expect(saveCropPlan).toHaveBeenCalledWith({ north: 'Soybean' }));
+  await waitFor(() => expect(saveCropPlan).toHaveBeenCalledWith({ north: { crop: 'Soybean', previousCrop: null } }));
 });
 
 it('saves a typed soybean spelling as Soybean and totals both spellings together', async () => {
@@ -63,7 +63,10 @@ it('saves a typed soybean spelling as Soybean and totals both spellings together
   fireEvent.blur(north);
   expect(north).toHaveValue('Soybean');
   fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
-  await waitFor(() => expect(saveCropPlan).toHaveBeenCalledWith({ north: 'Soybean', south: 'Soybeans' }));
+  await waitFor(() => expect(saveCropPlan).toHaveBeenCalledWith({
+    north: { crop: 'Soybean', previousCrop: null },
+    south: { crop: 'Soybeans', previousCrop: null },
+  }));
 });
 
 it.each(['Close', 'Escape', 'outside tap'])('confirms before discarding edits via %s', async method => {
@@ -97,20 +100,26 @@ it('shows the latest actual crop before the selected season, even after a gap', 
   expect(screen.getAllByText(/Last planted/)).toHaveLength(1);
 });
 
-it('keeps typed edits while showing the refreshed saved crop after a conflict', async () => {
+it('keeps the original saved crop through a background refresh and rebases only after a conflict', async () => {
   saveCropPlan.mockClear();
   const { rerender } = render(<CropPlanDialog onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
 
-  saveCropPlan.mockResolvedValueOnce(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeEnabled());
-
-  getFields.withImplementation(() => [
+  await getFields.withImplementation(() => [
     { id: 'north', name: 'North', acreage: 40, deleted_at: null, plannedCrops: { 2026: 'Wheat', 2027: 'Soybean' } },
-  ], () => {
+  ], async () => {
     rerender(<CropPlanDialog onClose={vi.fn()} />);
     expect(screen.getByLabelText('North planned crop')).toHaveValue('Corn');
     expect(screen.getByText('Saved plan · Soybean')).toBeVisible();
+
+    saveCropPlan.mockResolvedValueOnce({ status: 'conflict', savedCrops: { north: 'Soybean' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeEnabled());
+    expect(saveCropPlan).toHaveBeenNthCalledWith(1, { north: { crop: 'Corn', previousCrop: null } });
+    expect(screen.getByLabelText('North planned crop')).toHaveValue('Corn');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeDisabled());
+    expect(saveCropPlan).toHaveBeenNthCalledWith(2, { north: { crop: 'Corn', previousCrop: 'Soybean' } });
   });
 });

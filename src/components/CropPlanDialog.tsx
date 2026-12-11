@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { canonicalPlannedCrop } from '@/lib/cropColors';
 import { buildDisplayFieldAcreMap } from '@/lib/fieldAcreage';
 import { useFarm } from '@/store/farmStore';
+import type { CropPlanEdit } from '@/types/farm';
 import { compareWorkDateDesc } from '@/utils/dates';
 import { formatMeasurement } from '@/utils/numbers';
 
@@ -80,7 +81,7 @@ interface CropPlanFieldsProps {
 
 function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsProps) {
   const { fields, cluAssignments, viewingSeason, plantRecords, saveCropPlan, isOnline } = useFarm();
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, CropPlanEdit>>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkCrop, setBulkCrop] = useState('');
   const [search, setSearch] = useState('');
@@ -102,7 +103,7 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
 
   const rows = fields.filter(field => field.deleted_at === null).map(field => ({
     field,
-    crop: draft[field.id] ?? field.plannedCrops?.[viewingSeason] ?? '',
+    crop: draft[field.id]?.crop ?? field.plannedCrops?.[viewingSeason] ?? '',
     acres: acres.get(field.id) ?? 0,
   })).sort((a, b) => a.field.name.localeCompare(b.field.name));
   const totals = new Map<string, { label: string; acres: number }>();
@@ -124,8 +125,10 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
     const next = { ...draft };
     for (const { field } of rows) {
       if (!ids.includes(field.id)) continue;
-      if (value === (field.plannedCrops?.[viewingSeason] ?? '')) delete next[field.id];
-      else next[field.id] = value;
+      const existingEdit = next[field.id];
+      const previousCrop = existingEdit ? existingEdit.previousCrop : field.plannedCrops?.[viewingSeason] ?? null;
+      if (value === (previousCrop ?? '')) delete next[field.id];
+      else next[field.id] = { crop: value, previousCrop };
     }
     setDraft(next);
     onDirtyChange(Object.keys(next).length > 0);
@@ -139,7 +142,14 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
   async function save() {
     onBusyChange(true);
     try {
-      if (await saveCropPlan(draft)) resetDraft();
+      const result = await saveCropPlan(draft);
+      if (result.status === 'saved') resetDraft();
+      if (result.status === 'conflict') {
+        setDraft(current => Object.fromEntries(Object.entries(current).map(([id, edit]) => [
+          id,
+          Object.prototype.hasOwnProperty.call(result.savedCrops, id) ? { ...edit, previousCrop: result.savedCrops[id] } : edit,
+        ])));
+      }
     } finally {
       onBusyChange(false);
     }

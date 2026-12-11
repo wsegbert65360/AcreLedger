@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { Field, Bin, SavedSeed, SprayRecipe, FertilizerRecipe } from '@/types/farm';
+import type { CropPlanEdit, CropPlanSaveResult } from '@/types/farm';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { fieldService } from '@/services/fieldService';
@@ -275,15 +276,15 @@ export function useFieldsAndBins({
     }
   }, [farm_id, fields, setFields, isOnline, onMutation]);
 
-  const saveCropPlan = useCallback(async (crops: Record<string, string>): Promise<boolean> => {
+  const saveCropPlan = useCallback(async (edits: Record<string, CropPlanEdit>): Promise<CropPlanSaveResult> => {
     if (!farm_id) {
       toast.error('No farm selected');
-      return false;
+      return { status: 'failed' };
     }
     if (!isOnline || isFieldMutating.current || activeSeason == null || viewingSeason == null
       || viewingSeason < MIN_SEASON_YEAR || !isValidViewingSeason(viewingSeason, activeSeason)) {
       toast.error('Crop plan cannot be saved right now.');
-      return false;
+      return { status: 'failed' };
     }
 
     const changes: Record<string, { crop: string | null; previous_crop: string | null }> = {};
@@ -291,11 +292,10 @@ export function useFieldsAndBins({
     const nextPlans = new Map<string, Field['plannedCrops']>();
     const year = String(viewingSeason);
     try {
-      for (const [id, input] of Object.entries(crops)) {
+      for (const [id, { crop: input, previousCrop }] of Object.entries(edits)) {
         const field = fields.find(item => item.id === id && item.farm_id === farm_id && item.deleted_at === null);
         if (!field) throw new Error('Field unavailable');
         const crop = canonicalPlannedCrop(input) || null;
-        const previousCrop = field.plannedCrops?.[year] ?? null;
         if (crop === previousCrop) continue;
         const plannedCrops = { ...field.plannedCrops };
         if (crop === null) delete plannedCrops[year];
@@ -307,9 +307,9 @@ export function useFieldsAndBins({
       }
     } catch {
       toast.error('Check the fields and planned crop names.');
-      return false;
+      return { status: 'failed' };
     }
-    if (nextPlans.size === 0) return true;
+    if (nextPlans.size === 0) return { status: 'saved' };
 
     const applyPlans = (plans: Map<string, Field['plannedCrops']>) => setFields(current => current.map(field =>
       field.farm_id === farm_id && plans.has(field.id)
@@ -328,13 +328,13 @@ export function useFieldsAndBins({
       if (error) throw error;
       applyPlans(new Map(Object.entries(data as Record<string, NonNullable<Field['plannedCrops']>>)));
       toast.success(`Crop plan saved for ${viewingSeason}.`);
-      return true;
+      return { status: 'saved' };
     } catch (error) {
       applyPlans(previousPlans);
       const conflict = typeof error === 'object' && error !== null && 'code' in error && error.code === '40001';
       if (!conflict) {
         toast.error('Could not save the crop plan. Please try again.');
-        return false;
+        return { status: 'failed' };
       }
 
       try {
@@ -344,11 +344,15 @@ export function useFieldsAndBins({
         );
         if (refreshError) throw refreshError;
         applyPlans(new Map(rows.map(row => [row.id, row.planned_crops ?? undefined])));
+        const savedCrops = Object.fromEntries(rows
+          .filter(row => nextPlans.has(row.id))
+          .map(row => [row.id, row.planned_crops?.[year] ?? null]));
         toast.error('The saved plan changed on another device. Review the updated plan and save again.');
+        return { status: 'conflict', savedCrops };
       } catch {
         toast.error('Could not refresh the Crop Plan. Your edits are still here. Please try again.');
       }
-      return false;
+      return { status: 'failed' };
     } finally {
       isFieldMutating.current = false;
     }

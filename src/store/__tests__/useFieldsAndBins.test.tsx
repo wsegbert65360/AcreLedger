@@ -108,18 +108,29 @@ describe('useFieldsAndBins safety', () => {
     binService.updateBin.mockResolvedValue({ count: 1, error: null });
   });
 
-  it('refreshes the saved crop after a conflict and uses it on the next save', async () => {
-    const { result } = renderStore({ fields: [field({ plannedCrops: { 2027: 'Wheat' } })] });
+  it('compares against the draft baseline even after a background refresh and returns the crop for review', async () => {
+    const { result } = renderStore({ fields: [field({ plannedCrops: { 2027: 'Soybean' } })] });
     cloud.setRpcResult({ error: { code: '40001', message: 'Crop plan changed' } });
     cloud.setResult({ data: [{ id: 'field-1', planned_crops: { 2027: 'Soybean' } }] });
 
-    await act(async () => expect(await result.current.ops.saveCropPlan({ 'field-1': 'Corn' })).toBe(false));
+    await act(async () => {
+      const outcome = await result.current.ops.saveCropPlan({ 'field-1': { crop: 'Corn', previousCrop: 'Wheat' } });
+      expect(outcome).toEqual({ status: 'conflict', savedCrops: { 'field-1': 'Soybean' } });
+    });
+    expect(cloud.fns.rpc).toHaveBeenCalledWith('save_field_crop_plan', {
+      p_farm_id: 'farm-1',
+      p_season_year: 2027,
+      p_changes: { 'field-1': { crop: 'Corn', previous_crop: 'Wheat' } },
+    });
     expect(result.current.fields.value[0].plannedCrops).toEqual({ 2027: 'Soybean' });
     expect(cloud.fns.eq).toHaveBeenCalledWith('farm_id', 'farm-1');
     expect(cloud.fns.is).toHaveBeenCalledWith('deleted_at', null);
 
     cloud.setRpcResult({ data: { 'field-1': { 2027: 'Corn' } }, error: null });
-    await act(async () => expect(await result.current.ops.saveCropPlan({ 'field-1': 'Corn' })).toBe(true));
+    await act(async () => {
+      const outcome = await result.current.ops.saveCropPlan({ 'field-1': { crop: 'Corn', previousCrop: 'Soybean' } });
+      expect(outcome).toEqual({ status: 'saved' });
+    });
     expect(cloud.fns.rpc).toHaveBeenLastCalledWith('save_field_crop_plan', {
       p_farm_id: 'farm-1',
       p_season_year: 2027,
