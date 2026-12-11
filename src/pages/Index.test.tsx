@@ -334,4 +334,29 @@ describe('Your operation crop totals', () => {
     expect(screen.getByText('North Field')).toBeVisible();
   });
 
+
+  it.each([
+    { cornAcres: 40, soyAcres: 40, sequence: 'First Crop' },
+    { cornAcres: 80, soyAcres: 80, sequence: 'Second Crop' },
+  ])('uses recorded crop acreages and counts an 80-acre field once ($sequence)', ({ cornAcres, soyAcres, sequence }) => {
+    farmState.viewingSeason = 2027;
+    farmState.fields = [{ ...originalFields[0], acreage: 80 }];
+    farmState.plantRecords = [
+      { id: 'corn', fieldId: 'field-1', crop: 'Corn', plantDate: '2027-05-01', acreage: cornAcres, seasonYear: 2027,
+        timestamp: 1, deleted_at: null, cropStatus: 'Planted' } as PlantRecord,
+      { id: 'soy', fieldId: 'field-1', crop: 'Soybean', plantDate: '2027-05-02', acreage: soyAcres, seasonYear: 2027,
+        timestamp: 2, deleted_at: null, cropStatus: 'Planted', cropSequence: sequence } as PlantRecord,
+    ];
+
+    render(<Index />);
+    expect(screen.getByText('80 Acres')).toBeVisible();
+    const corn = screen.getByRole('button', { name: `Corn: ${cornAcres} AC` });
+    const soy = screen.getByRole('button', { name: `Soybean: ${soyAcres} AC` });
+    fireEvent.click(corn);
+    expect(screen.getByText('North Field')).toBeVisible();
+    fireEvent.click(corn);
+    fireEvent.click(soy);
+    expect(screen.getByText('North Field')).toBeVisible();
+  });
+
 });

@@ -291,10 +291,14 @@ export function useFieldsAndBins({
     const previousPlans = new Map<string, Field['plannedCrops']>();
     const nextPlans = new Map<string, Field['plannedCrops']>();
     const year = String(viewingSeason);
+    const unavailableFieldIds: string[] = [];
     try {
       for (const [id, { crop: input, previousCrop }] of Object.entries(edits)) {
         const field = fields.find(item => item.id === id && item.farm_id === farm_id && item.deleted_at === null);
-        if (!field) throw new Error('Field unavailable');
+        if (!field) {
+          unavailableFieldIds.push(id);
+          continue;
+        }
         const crop = canonicalPlannedCrop(input) || null;
         if (crop === previousCrop) continue;
         const plannedCrops = { ...field.plannedCrops };
@@ -308,6 +312,9 @@ export function useFieldsAndBins({
     } catch {
       toast.error('Check the fields and planned crop names.');
       return { status: 'failed' };
+    }
+    if (unavailableFieldIds.length > 0) {
+      return { status: 'review', savedCrops: {}, unavailableFieldIds };
     }
     if (nextPlans.size === 0) return { status: 'saved' };
 
@@ -331,8 +338,8 @@ export function useFieldsAndBins({
       return { status: 'saved' };
     } catch (error) {
       applyPlans(previousPlans);
-      const conflict = typeof error === 'object' && error !== null && 'code' in error && error.code === '40001';
-      if (!conflict) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+      if (code !== '40001' && code !== '42501') {
         toast.error('Could not save the crop plan. Please try again.');
         return { status: 'failed' };
       }
@@ -343,12 +350,23 @@ export function useFieldsAndBins({
             .eq('farm_id', farm_id).is('deleted_at', null).order('id').range(from, to)
         );
         if (refreshError) throw refreshError;
-        applyPlans(new Map(rows.map(row => [row.id, row.planned_crops ?? undefined])));
+        const activePlans = new Map(rows.map(row => [row.id, row.planned_crops ?? undefined]));
+        applyPlans(activePlans);
+        for (const id of nextPlans.keys()) {
+          if (!activePlans.has(id)) unavailableFieldIds.push(id);
+        }
+        if (code === '42501' && unavailableFieldIds.length === 0) {
+          toast.error('You do not have permission to save this crop plan.');
+          return { status: 'failed' };
+        }
+
         const savedCrops = Object.fromEntries(rows
-          .filter(row => nextPlans.has(row.id))
+          .filter(row => nextPlans.has(row.id) && (row.planned_crops?.[year] ?? null) !== edits[row.id].previousCrop)
           .map(row => [row.id, row.planned_crops?.[year] ?? null]));
-        toast.error('The saved plan changed on another device. Review the updated plan and save again.');
-        return { status: 'conflict', savedCrops };
+        if (Object.keys(savedCrops).length === 0 && unavailableFieldIds.length === 0) {
+          toast.error('The saved crop plan was refreshed. Please save again.');
+        }
+        return { status: 'review', savedCrops, unavailableFieldIds };
       } catch {
         toast.error('Could not refresh the Crop Plan. Your edits are still here. Please try again.');
       }

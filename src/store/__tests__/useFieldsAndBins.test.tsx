@@ -115,7 +115,7 @@ describe('useFieldsAndBins safety', () => {
 
     await act(async () => {
       const outcome = await result.current.ops.saveCropPlan({ 'field-1': { crop: 'Corn', previousCrop: 'Wheat' } });
-      expect(outcome).toEqual({ status: 'conflict', savedCrops: { 'field-1': 'Soybean' } });
+      expect(outcome).toEqual({ status: 'review', savedCrops: { 'field-1': 'Soybean' }, unavailableFieldIds: [] });
     });
     expect(cloud.fns.rpc).toHaveBeenCalledWith('save_field_crop_plan', {
       p_farm_id: 'farm-1',
@@ -137,6 +137,38 @@ describe('useFieldsAndBins safety', () => {
       p_changes: { 'field-1': { crop: 'Corn', previous_crop: 'Soybean' } },
     });
     expect(result.current.fields.value[0].plannedCrops).toEqual({ 2027: 'Corn' });
+  });
+
+  it('identifies a field removed by another device without saving a partial batch', async () => {
+    const { result } = renderStore({ fields: [field(), field({ id: 'field-2' })] });
+    cloud.setRpcResult({ error: { code: '42501', message: 'Crop plan field is unavailable' } });
+    cloud.setResult({ data: [{ id: 'field-1', planned_crops: {} }] });
+    const corn = { crop: 'Corn', previousCrop: null };
+
+    await act(async () => {
+      const outcome = await result.current.ops.saveCropPlan({ 'field-1': corn, 'field-2': corn });
+      expect(outcome).toEqual({ status: 'review', savedCrops: {}, unavailableFieldIds: ['field-2'] });
+    });
+    expect(cloud.fns.rpc).toHaveBeenCalledTimes(1);
+    expect(result.current.fields.value[0].plannedCrops).toEqual({});
+
+    cloud.setRpcResult({ data: { 'field-1': { 2027: 'Corn' } }, error: null });
+    await act(async () => {
+      const outcome = await result.current.ops.saveCropPlan({ 'field-1': corn });
+      expect(outcome).toEqual({ status: 'saved' });
+    });
+    expect(result.current.fields.value[0].plannedCrops).toEqual({ 2027: 'Corn' });
+  });
+
+  it('reports a locally missing field before sending any edits to Supabase', async () => {
+    const { result } = renderStore();
+    const corn = { crop: 'Corn', previousCrop: null };
+
+    await act(async () => {
+      const outcome = await result.current.ops.saveCropPlan({ 'field-1': corn, 'missing': corn });
+      expect(outcome).toEqual({ status: 'review', savedCrops: {}, unavailableFieldIds: ['missing'] });
+    });
+    expect(cloud.fns.rpc).not.toHaveBeenCalled();
   });
 
   it('keeps an online field update when exactly one row changes', async () => {

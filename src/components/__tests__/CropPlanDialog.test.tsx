@@ -112,14 +112,38 @@ it('keeps the original saved crop through a background refresh and rebases only 
     expect(screen.getByLabelText('North planned crop')).toHaveValue('Corn');
     expect(screen.getByText('Saved plan · Soybean')).toBeVisible();
 
-    saveCropPlan.mockResolvedValueOnce({ status: 'conflict', savedCrops: { north: 'Soybean' } });
+    fireEvent.change(screen.getByLabelText('Find a field'), { target: { value: 'South' } });
+    expect(screen.queryByLabelText('North planned crop')).toBeNull();
+    saveCropPlan.mockResolvedValueOnce({
+      status: 'review', savedCrops: { north: 'Soybean' }, unavailableFieldIds: [],
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeEnabled());
     expect(saveCropPlan).toHaveBeenNthCalledWith(1, { north: { crop: 'Corn', previousCrop: null } });
     expect(screen.getByLabelText('North planned crop')).toHaveValue('Corn');
+    expect(screen.getByText('North · Saved plan Soybean · Your edit Corn')).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeDisabled());
     expect(saveCropPlan).toHaveBeenNthCalledWith(2, { north: { crop: 'Corn', previousCrop: 'Soybean' } });
   });
+});
+
+it('removes only the unavailable field edit and preserves the rest of the draft', async () => {
+  saveCropPlan.mockClear();
+  render(<CropPlanDialog onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
+  fireEvent.change(screen.getByLabelText('South planned crop'), { target: { value: 'Soybean' } });
+  saveCropPlan.mockResolvedValueOnce({ status: 'review', savedCrops: {}, unavailableFieldIds: ['north'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+
+  const remove = await screen.findByRole('button', { name: 'Remove unavailable edits' });
+  expect(screen.getByText('North', { selector: 'li' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeDisabled();
+  fireEvent.click(remove);
+  expect(screen.getByLabelText('South planned crop')).toHaveValue('Soybean');
+  fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+  await waitFor(() => expect(saveCropPlan).toHaveBeenLastCalledWith({
+    south: { crop: 'Soybean', previousCrop: null },
+  }));
 });

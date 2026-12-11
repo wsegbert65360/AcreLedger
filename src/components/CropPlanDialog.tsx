@@ -81,12 +81,16 @@ interface CropPlanFieldsProps {
 
 function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsProps) {
   const { fields, cluAssignments, viewingSeason, plantRecords, saveCropPlan, isOnline } = useFarm();
-  const [draft, setDraft] = useState<Record<string, CropPlanEdit>>({});
+  const [draft, setDraft] = useState<Record<string, CropPlanEdit & { fieldName: string }>>({});
+  const [savedCropsForReview, setSavedCropsForReview] = useState<Record<string, string | null>>({});
+  const [unavailableFieldIds, setUnavailableFieldIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkCrop, setBulkCrop] = useState('');
   const [search, setSearch] = useState('');
   const inputId = useId();
   const dirty = Object.keys(draft).length > 0;
+  const unavailableEdits = unavailableFieldIds.filter(id => draft[id]);
+  const conflicts = Object.entries(savedCropsForReview).filter(([id]) => draft[id]);
 
   const acres = useMemo(() => buildDisplayFieldAcreMap(fields, cluAssignments), [fields, cluAssignments]);
   const priorCrops = useMemo(() => {
@@ -101,7 +105,7 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
     return crops;
   }, [plantRecords, viewingSeason]);
 
-  const rows = fields.filter(field => field.deleted_at === null).map(field => ({
+  const rows = fields.filter(field => field.deleted_at === null && !unavailableFieldIds.includes(field.id)).map(field => ({
     field,
     crop: draft[field.id]?.crop ?? field.plannedCrops?.[viewingSeason] ?? '',
     acres: acres.get(field.id) ?? 0,
@@ -128,7 +132,7 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
       const existingEdit = next[field.id];
       const previousCrop = existingEdit ? existingEdit.previousCrop : field.plannedCrops?.[viewingSeason] ?? null;
       if (value === (previousCrop ?? '')) delete next[field.id];
-      else next[field.id] = { crop: value, previousCrop };
+      else next[field.id] = { crop: value, previousCrop, fieldName: field.name };
     }
     setDraft(next);
     onDirtyChange(Object.keys(next).length > 0);
@@ -136,15 +140,29 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
 
   function resetDraft() {
     setDraft({});
+    setSavedCropsForReview({});
     onDirtyChange(false);
+  }
+
+  function discardUnavailableEdits() {
+    const next = Object.fromEntries(Object.entries(draft).filter(([id]) => !unavailableFieldIds.includes(id)));
+    setDraft(next);
+    onDirtyChange(Object.keys(next).length > 0);
   }
 
   async function save() {
     onBusyChange(true);
     try {
-      const result = await saveCropPlan(draft);
+      const edits = Object.fromEntries(Object.entries(draft).map(([id, { crop, previousCrop }]) => [
+        id, { crop, previousCrop },
+      ]));
+      const result = await saveCropPlan(edits);
       if (result.status === 'saved') resetDraft();
-      if (result.status === 'conflict') {
+      if (result.status === 'review') {
+        setSavedCropsForReview(result.savedCrops);
+        setUnavailableFieldIds(current => [...new Set([...current, ...result.unavailableFieldIds])]);
+        setSelected(current => current.filter(id => !result.unavailableFieldIds.includes(id)));
+        setSearch('');
         setDraft(current => Object.fromEntries(Object.entries(current).map(([id, edit]) => [
           id,
           Object.prototype.hasOwnProperty.call(result.savedCrops, id) ? { ...edit, previousCrop: result.savedCrops[id] } : edit,
@@ -230,9 +248,30 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
         })}
         {visibleRows.length === 0 && <p className="p-3 text-sm text-muted-foreground">No fields match your search.</p>}
       </fieldset>
+      {conflicts.length > 0 && (
+        <div role="status" className="space-y-1 rounded-lg border p-3 text-sm">
+          <p className="font-semibold">Review changes from another device before saving again.</p>
+          <ul className="list-disc pl-5">
+            {conflicts.map(([id, crop]) => (
+              <li key={id}>{draft[id].fieldName} · Saved plan {crop || 'Unassigned'} · Your edit {draft[id].crop || 'Unassigned'}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unavailableEdits.length > 0 && (
+        <div role="status" className="space-y-2 rounded-lg border p-3 text-sm">
+          <p>These fields are no longer available. Remove their edits to save the rest of your plan.</p>
+          <ul className="list-disc pl-5">
+            {unavailableEdits.map(id => <li key={id}>{draft[id].fieldName}</li>)}
+          </ul>
+          <Button type="button" variant="outline" disabled={busy} onClick={discardUnavailableEdits}>
+            Remove unavailable edits
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         {dirty && <Button type="button" variant="outline" disabled={busy} onClick={resetDraft}>Discard changes</Button>}
-        <Button type="button" disabled={!dirty || busy || !isOnline} onClick={() => void save()}>
+        <Button type="button" disabled={!dirty || busy || !isOnline || unavailableEdits.length > 0} onClick={() => void save()}>
           {busy ? 'Saving…' : 'Save crop plan'}
         </Button>
       </div>

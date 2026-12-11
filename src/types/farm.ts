@@ -77,7 +77,7 @@ export interface CropPlanEdit {
 
 export type CropPlanSaveResult =
   | { status: 'saved' | 'failed' }
-  | { status: 'conflict'; savedCrops: Record<string, string | null> };
+  | { status: 'review'; savedCrops: Record<string, string | null>; unavailableFieldIds: string[] };
 
 export interface PlantRecord {
   id: string;

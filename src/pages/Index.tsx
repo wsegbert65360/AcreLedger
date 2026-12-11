@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 import { term } from '@/lib/locale/terms';
 import { useAppPreferences } from '@/store/useAppPreferences';
 import { formatMeasurement, roundTo } from '@/utils/numbers';
-import type { Field } from '@/types/farm';
+import type { Field, PlantRecord } from '@/types/farm';
 import { isEquipmentUiEnabled } from '@/lib/equipment/feature';
 import { localTodayIso, summarizeEquipmentStatus } from '@/lib/equipment';
 
@@ -52,14 +52,19 @@ const Index = () => {
   const { preferences } = useAppPreferences(session?.user?.id ?? null);
   const { openAsk } = useAskAcreLedger();
 
-  const { rowCrops, pastureHay, totalAcres, cropTotals, cropByField } = useMemo(() => {
+  const { rowCrops, pastureHay, totalAcres, cropTotals, cropsByField } = useMemo(() => {
     let total = 0;
     const totals = new Map<string, { label: string; acres: number }>();
-    const cropByField = new Map<string, string>();
+    const cropsByField = new Map<string, Set<string>>();
     const displayAcreMap = buildDisplayFieldAcreMap(allFields, cluAssignments);
-    const seasonPlantings = plantRecords.filter(record =>
-      record.seasonYear === viewingSeason && (record.cropStatus ?? 'Planted') === 'Planted'
-    );
+    const plantingsByField = new Map<string, PlantRecord[]>();
+    for (const record of plantRecords) {
+      if (record.seasonYear !== viewingSeason || record.deleted_at
+        || (record.cropStatus ?? 'Planted') !== 'Planted' || !record.crop?.trim()) continue;
+      const plantings = plantingsByField.get(record.fieldId) ?? [];
+      plantings.push(record);
+      plantingsByField.set(record.fieldId, plantings);
+    }
 
     const rowCrops: Field[] = [];
     const pastureHay: Field[] = [];
@@ -68,15 +73,38 @@ const Index = () => {
       const use = field.intendedUse?.trim() ?? '';
       const useLower = use.toLowerCase();
       const isPastureHay = useLower.includes('pasture') || useLower.includes('hay');
-      const actualCrop = getFieldPlantedCrop(seasonPlantings, field.id, viewingSeason);
-      const plannedCrop = field.plannedCrops?.[viewingSeason] ?? '';
-      const label = canonicalPlannedCrop(actualCrop || plannedCrop) || (isPastureHay ? use : 'Unassigned');
-      const crop = label.toLowerCase();
       const displayAcres = displayAcreMap.get(field.id) ?? field.acreage;
-      const previous = totals.get(crop);
+      const plannedCrop = canonicalPlannedCrop(field.plannedCrops?.[viewingSeason] ?? '');
+      const fallback = plannedCrop || (isPastureHay ? use : 'Unassigned');
+      const plantings = plantingsByField.get(field.id) ?? [];
+      const cropKeys = new Set<string>();
 
-      cropByField.set(field.id, crop);
-      totals.set(crop, { label: previous?.label ?? label, acres: (previous?.acres ?? 0) + displayAcres });
+      const addAcres = (label: string, acres: number) => {
+        const key = label.toLowerCase();
+        const previous = totals.get(key);
+        cropKeys.add(key);
+        totals.set(key, { label: previous?.label ?? label, acres: (previous?.acres ?? 0) + acres });
+      };
+
+      let firstCropAcres = 0;
+      let secondCropAcres = 0;
+      for (const record of plantings) {
+        if (!Number.isFinite(record.acreage) || record.acreage <= 0) continue;
+        addAcres(canonicalPlannedCrop(record.crop ?? ''), record.acreage);
+        if (record.cropSequence === 'Second Crop') secondCropAcres += record.acreage;
+        else firstCropAcres += record.acreage;
+      }
+
+      if (cropKeys.size === 0) {
+        const legacyCrop = getFieldPlantedCrop(plantings, field.id, viewingSeason);
+        addAcres(canonicalPlannedCrop(legacyCrop ?? '') || fallback, displayAcres);
+      } else {
+        // A second crop can use the same ground as the first crop.
+        const remaining = displayAcres - Math.max(firstCropAcres, secondCropAcres);
+        if (roundTo(remaining, 2) > 0) addAcres(fallback, remaining);
+      }
+
+      cropsByField.set(field.id, cropKeys);
       total += displayAcres;
       (isPastureHay ? pastureHay : rowCrops).push(field);
     }
@@ -86,7 +114,7 @@ const Index = () => {
       pastureHay,
       totalAcres: roundTo(total, 0),
       cropTotals: [...totals].sort(([, a], [, b]) => b.acres - a.acres),
-      cropByField,
+      cropsByField,
     };
   }, [allFields, cluAssignments, plantRecords, viewingSeason]);
 
@@ -183,7 +211,7 @@ const Index = () => {
     let ph = pastureHay;
 
     if (selectedCrops.length > 0) {
-      const matchesCrop = (field: Field) => selectedCrops.includes(cropByField.get(field.id) ?? '');
+      const matchesCrop = (field: Field) => selectedCrops.some(crop => cropsByField.get(field.id)?.has(crop));
       rc = rowCrops.filter(matchesCrop);
       ph = pastureHay.filter(matchesCrop);
     }
@@ -197,7 +225,7 @@ const Index = () => {
       filteredRowCrops: rc,
       filteredPastureHay: ph
     };
-  }, [rowCrops, pastureHay, selectedCrops, cropByField, hasSearch, activityMap, parsedQuery]);
+  }, [rowCrops, pastureHay, selectedCrops, cropsByField, hasSearch, activityMap, parsedQuery]);
 
   const toggleCrop = (crop: string) => {
     setCropFilter(({ season, crops }) => ({
@@ -352,7 +380,7 @@ const Index = () => {
                                   : 'bg-background border-border/50 text-muted-foreground hover:bg-muted/50',
                             )}
                           >
-                            {label}: {formatMeasurement(roundTo(acres, 0), 'AC')}
+                            {label}: {formatMeasurement(acres, 'AC')}
                           </button>
                         );
                       })}
