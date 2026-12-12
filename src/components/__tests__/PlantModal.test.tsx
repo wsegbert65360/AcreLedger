@@ -320,6 +320,97 @@ describe('PlantModal producer share zero', () => {
   });
 });
 
+describe('PlantModal planned crop mismatch', () => {
+  const field: Field = {
+    id: 'field-1',
+    name: 'North Field',
+    acreage: 80,
+    lat: null,
+    lng: null,
+    farm_id: 'farm-1',
+    deleted_at: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCluAssignments = [];
+    mockPlantRecords = [];
+  });
+
+  it('warns when a new planting overrides the planned crop and keeps save enabled', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Corn' } };
+    render(<PlantModal field={plannedField} open onClose={vi.fn()} />);
+
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/seed variety/i), { target: { value: 'P1197' } });
+    fireEvent.change(screen.getByLabelText('CROP TYPE'), { target: { value: 'Soybeans' } });
+
+    expect(screen.getByTestId('planned-crop-mismatch')).toHaveTextContent(
+      'This differs from the planned crop for 2026: Corn.',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'This differs from the planned crop for 2026: Corn.',
+    );
+    expect(screen.getByRole('button', { name: /log planting/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /save & log another/i })).toBeEnabled();
+  });
+
+  it('does not warn for soybean spellings or spacing that match the plan', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Soybean' } };
+    render(<PlantModal field={plannedField} open onClose={vi.fn()} />);
+
+    const cropInput = screen.getByLabelText('CROP TYPE');
+    for (const value of ['Soybeans', 'soybeans', ' soybean ']) {
+      fireEvent.change(cropInput, { target: { value } });
+      expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+    }
+  });
+
+  it('does not warn for a case-only match or a cleared crop', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Corn' } };
+    render(<PlantModal field={plannedField} open onClose={vi.fn()} />);
+
+    const cropInput = screen.getByLabelText('CROP TYPE');
+    fireEvent.change(cropInput, { target: { value: 'corn' } });
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+
+    fireEvent.change(cropInput, { target: { value: '' } });
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+
+    fireEvent.change(cropInput, { target: { value: '   ' } });
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+  });
+
+  it('does not warn while editing an existing planting', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Corn' } };
+    const existing: PlantRecord = {
+      id: 'plant-1',
+      fieldId: field.id,
+      fieldName: field.name,
+      farm_id: field.farm_id,
+      crop: 'Soybeans',
+      seedVariety: 'Hybrid',
+      acreage: 80,
+      timestamp: 0,
+      seasonYear: 2026,
+      deleted_at: null,
+    };
+
+    render(<PlantModal field={plannedField} open onClose={vi.fn()} initialData={existing} />);
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('CROP TYPE'), { target: { value: 'Wheat' } });
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+  });
+
+  it('does not warn when the field has no planned crop', () => {
+    render(<PlantModal field={field} open onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('CROP TYPE'), { target: { value: 'Soybeans' } });
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+  });
+});
+
 describe('PlantModal sequential carry-forward', () => {
   const destinationField: Field = {
     id: 'field-b',

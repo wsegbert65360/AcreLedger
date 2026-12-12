@@ -309,6 +309,7 @@ function GroupDetail({ group }: { group: CattleGroup }) {
     ? fields.find(item => item.id === group.currentFieldId && !item.deleted_at)
     : undefined;
   // Same rule the field screen uses before it draws its satellite map.
+  // A soft-deleted pasture never reaches currentField, so it stays "Pasture removed" with no panel.
   const showMap = !!currentField && (
     (currentField.lat != null && currentField.lng != null)
     || !!currentField.boundary
@@ -346,6 +347,14 @@ function GroupDetail({ group }: { group: CattleGroup }) {
           <div data-testid="herd-location-map">
             <FieldBoundaryMap fieldId={currentField.id} />
           </div>
+        )}
+        {!showMap && currentField && (
+          <p
+            data-testid="herd-location-missing"
+            className="min-w-0 max-w-full overflow-hidden break-words rounded-lg border border-border bg-muted px-3 py-3 text-sm leading-snug text-muted-foreground"
+          >
+            No map for {currentField.name}. This field has no boundary or GPS location.
+          </p>
         )}
         {group.notes && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{group.notes}</p>}
         <Button className="h-14 w-full text-base font-bold" onClick={() => setMoving(true)}>Move</Button>

@@ -86,12 +86,52 @@ describe('Cattle page', () => {
     list.unmount();
     renderAt('/cattle/g1');
     expect(screen.getByText('map of f1')).toBeTruthy();
+    expect(screen.queryByTestId('herd-location-missing')).toBeNull();
+  });
+
+  it('shows a no-location panel when the herd is on a field with no map data', () => {
+    farm.fields = [{ id: 'f1', name: 'QA Unmapped 20', intendedUse: 'Pasture', deleted_at: null }];
+    farm.cluAssignments = [];
+    farm.cattleGroups = [cows];
+    renderAt('/cattle/g1');
+    expect(screen.queryByTestId('herd-location-map')).toBeNull();
+    expect(screen.getByTestId('herd-location-missing').textContent).toBe(
+      'No map for QA Unmapped 20. This field has no boundary or GPS location.',
+    );
+  });
+
+  it('shows the map and no panel when the field has only GPS coordinates', () => {
+    farm.fields = [{ id: 'f1', name: 'GPS Pasture', intendedUse: 'Pasture', deleted_at: null, lat: 38.4, lng: -93.5 }];
+    farm.cluAssignments = [];
+    farm.cattleGroups = [cows];
+    renderAt('/cattle/g1');
+    expect(screen.getByTestId('herd-location-map').textContent).toContain('map of f1');
+    expect(screen.queryByTestId('herd-location-missing')).toBeNull();
+  });
+
+  it('shows no map and no panel when the herd is not on a pasture', () => {
+    farm.cattleGroups = [{ ...cows, currentFieldId: undefined }];
+    renderAt('/cattle/g1');
+    expect(screen.getByText('Not on a pasture')).toBeTruthy();
+    expect(screen.queryByTestId('herd-location-map')).toBeNull();
+    expect(screen.queryByTestId('herd-location-missing')).toBeNull();
+  });
+
+  it('shows no map and no panel when the current field was deleted', () => {
+    farm.cattleGroups = [cows];
+    farm.fields = [{ id: 'f1', name: 'Back Pasture', intendedUse: 'Pasture', deleted_at: '2026-02-01' }];
+    renderAt('/cattle/g1');
+    expect(screen.getByText(/Pasture removed/)).toBeTruthy();
+    expect(screen.queryByTestId('herd-location-map')).toBeNull();
+    expect(screen.queryByTestId('herd-location-missing')).toBeNull();
   });
 
   it('keeps the herd icon and no map when the pasture has no location', () => {
     farm.cattleGroups = [cows];
     renderAt('/cattle');
     expect(screen.queryByTestId('herd-field-thumbnail')).toBeNull();
+    expect(screen.queryByTestId('herd-location-map')).toBeNull();
+    expect(screen.queryByTestId('herd-location-missing')).toBeNull();
   });
 
   it('sends you home when cattle is off', () => {
