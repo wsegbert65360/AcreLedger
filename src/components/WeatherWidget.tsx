@@ -16,7 +16,7 @@ import {
   saveZip,
   parseWeatherLocationInput,
 } from '@/lib/weatherHelpers';
-import { RainService } from '@/services/RainService';
+import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { isFreeTierLocked } from '@/lib/entitlements';
@@ -29,7 +29,7 @@ function initialWeather(): WeatherData {
 }
 
 export default function WeatherBar() {
-  const { session, fields, initialFetchComplete } = useFarm();
+  const { session, fields, initialFetchComplete, farm_id } = useFarm();
   const userId = session?.user?.id;
   const navigate = useNavigate();
 
@@ -52,6 +52,8 @@ export default function WeatherBar() {
   const rainLocked = isFreeTierLocked(entitlement);
   const rainLockedRef = useRef(false);
   rainLockedRef.current = rainLocked;
+  const farmIdRef = useRef<string | null>(farm_id);
+  farmIdRef.current = farm_id;
   // Whether the last load already used the free-plan (daily) path.
   const loadedLockedRef = useRef(false);
 
@@ -164,14 +166,34 @@ export default function WeatherBar() {
         // keeps the weather-service precipitation totals (no error toast).
         // Free plan: daily totals for a matched slot field; no live Rain API.
         if (!fieldId) return;
-        const rainData = rainLockedRef.current
-          ? await RainfallDailyService.fetchRainfallFromDaily({ fieldId })
-          : await RainService.fetchComprehensiveRainfall({
-              fieldId,
-              lat,
-              lng,
-              signal: controller.signal,
-            });
+        // Locked free farms read daily totals only for a slot field. Any other
+        // matched field keeps the weather-service precipitation: no daily RPC
+        // and no console error. A failed slot lookup still calls the RPC.
+        let rainData: RainfallResult;
+        if (rainLockedRef.current) {
+          const farmId = farmIdRef.current;
+          let readDaily = true;
+          if (farmId) {
+            try {
+              const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+              if (controller.signal.aborted) return;
+              readDaily = slotIds.includes(fieldId);
+            } catch {
+              if (controller.signal.aborted) return;
+              readDaily = true;
+            }
+          }
+          if (controller.signal.aborted) return;
+          if (!readDaily) return;
+          rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
+        } else {
+          rainData = await RainService.fetchComprehensiveRainfall({
+            fieldId,
+            lat,
+            lng,
+            signal: controller.signal,
+          });
+        }
         if (controller.signal.aborted) return;
         setWeather(prev => ({
           ...prev,

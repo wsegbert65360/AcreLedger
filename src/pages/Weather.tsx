@@ -34,7 +34,7 @@ import {
   parseWeatherLocationInput,
   WIND_ALERT_MPH,
 } from '@/lib/weatherHelpers';
-import { RainService } from '@/services/RainService';
+import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { isFreeTierLocked } from '@/lib/entitlements';
@@ -49,7 +49,7 @@ const AUTO_REFRESH_MS = 15 * 60 * 1000;
 
 export default function Weather() {
   const navigate = useNavigate();
-  const { session, fields, initialFetchComplete } = useFarm();
+  const { session, fields, initialFetchComplete, farm_id } = useFarm();
   const userId = session?.user?.id;
 
   const [weather, setWeather] = useState<ExtendedWeatherData | null>(null);
@@ -70,6 +70,8 @@ export default function Weather() {
   const rainLocked = isFreeTierLocked(entitlement);
   const rainLockedRef = useRef(false);
   rainLockedRef.current = rainLocked;
+  const farmIdRef = useRef<string | null>(farm_id);
+  farmIdRef.current = farm_id;
   // Last location loaded, and whether that load already used the free-plan (daily) path.
   const lastLocRef = useRef('');
   const loadedLockedRef = useRef(false);
@@ -99,23 +101,44 @@ export default function Weather() {
           // keeps the weather-service precipitation totals (no error toast).
           // Free plan: daily totals for a matched slot field; no live Rain API.
           if (fieldId) {
-            const rainData = rainLockedRef.current
-              ? await RainfallDailyService.fetchRainfallFromDaily({ fieldId })
-              : await RainService.fetchComprehensiveRainfall({
-                  fieldId,
-                  lat,
-                  lng,
-                  signal: controller.signal,
-                });
+            // Locked free farms read daily totals only for a slot field. Any
+            // other matched field keeps the weather-service precipitation: no
+            // daily RPC and no console error. A failed slot lookup still calls it.
+            let rainData: RainfallResult | undefined;
+            if (rainLockedRef.current) {
+              const farmId = farmIdRef.current;
+              let readDaily = true;
+              if (farmId) {
+                try {
+                  const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+                  if (controller.signal.aborted) return;
+                  readDaily = slotIds.includes(fieldId);
+                } catch {
+                  if (controller.signal.aborted) return;
+                  readDaily = true;
+                }
+              }
+              if (controller.signal.aborted) return;
+              if (readDaily) {
+                rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
+              }
+            } else {
+              rainData = await RainService.fetchComprehensiveRainfall({
+                fieldId,
+                lat,
+                lng,
+                signal: controller.signal,
+              });
+            }
 
-            if (controller.signal.aborted) return;
-
-            result.precip24h = rainData['24h'];
-            result.precip72h = rainData['72h'];
-            result.precip168h = rainData['168h'];
-            result.rainfallBasis = rainData.dailyReadingDate !== undefined ? 'daily' : 'rolling';
-            result.dailyReadingDate = rainData.dailyReadingDate;
-            result.rainWarning = rainData.dataWarning;
+            if (rainData && !controller.signal.aborted) {
+              result.precip24h = rainData['24h'];
+              result.precip72h = rainData['72h'];
+              result.precip168h = rainData['168h'];
+              result.rainfallBasis = rainData.dailyReadingDate !== undefined ? 'daily' : 'rolling';
+              result.dailyReadingDate = rainData.dailyReadingDate;
+              result.rainWarning = rainData.dataWarning;
+            }
           }
         } catch (rainErr) {
           if ((rainErr as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return;
