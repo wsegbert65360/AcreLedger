@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildLocationOptions, locationOptionLabel, type LocationOption } from '@/lib/cattle/locations';
@@ -43,18 +44,32 @@ export default function LocationPicker({ id, value, onChange, confirmed, onConfi
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="h-12"><SelectValue placeholder="Choose a pasture or field" /></SelectTrigger>
-        <SelectContent>
+        <SelectTrigger id={id} className="h-12">
+          <SelectValue placeholder="Choose a pasture or field" />
+        </SelectTrigger>
+        {/* max-w-[calc(100vw-2rem)] keeps the popper inside the viewport on small phones. */}
+        <SelectContent className="max-w-[calc(100vw-2rem)]">
           {visible.map(option => (
-            <SelectItem key={option.id} value={option.id} className="min-h-11">{locationOptionLabel(option)}</SelectItem>
+            <SelectItem
+              key={option.id}
+              value={option.id}
+              className="min-h-11 whitespace-normal break-words"
+            >
+              {locationOptionLabel(option)}
+            </SelectItem>
           ))}
           {allowOff && <SelectItem value={OFF_LOCATION} className="min-h-11">{OFF_PASTURE_LABEL}</SelectItem>}
         </SelectContent>
       </Select>
       {hiddenCount > 0 && !showAll && (
-        <button type="button" className="text-sm font-medium text-primary underline" onClick={() => setShowAll(true)}>
-          Show all fields
-        </button>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 w-full whitespace-normal break-words"
+          onClick={() => setShowAll(true)}
+        >
+          Show all fields ({hiddenCount})
+        </Button>
       )}
       {selected?.unharvested && (
         <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">

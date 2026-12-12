@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -31,33 +32,41 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
       if (dirty) setConfirmDiscard(true);
       else onClose();
     }}>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
+      {/* z-[60]: on phones the z-50 BottomNav is rendered after the app content and
+          would otherwise sit on top of the overlay. */}
+      <DialogContent
+        overlayZIndex="z-[60]"
+        className="flex max-h-[90dvh] max-w-2xl flex-col overflow-hidden p-0"
+      >
+        <DialogHeader className="shrink-0 border-b pr-14 pt-6 pl-6">
           <DialogTitle>Crop Plan · {viewingSeason}</DialogTitle>
           <DialogDescription>Plan crops by field before planting.</DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-3">
-          <Label htmlFor={seasonId}>Season</Label>
-          <select
-            id={seasonId}
-            name="crop-plan-season"
-            value={viewingSeason}
-            disabled={busy || dirty}
-            onChange={event => setViewingSeason(Number(event.target.value))}
-            className="h-11 rounded-md border border-input bg-background px-3 text-sm"
-          >
-            {seasonOptions.map(year => <option key={year} value={year}>{year}</option>)}
-          </select>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          <div className="flex items-center gap-3">
+            <Label htmlFor={seasonId}>Season</Label>
+            <select
+              id={seasonId}
+              name="crop-plan-season"
+              value={viewingSeason}
+              disabled={busy || dirty}
+              onChange={event => setViewingSeason(Number(event.target.value))}
+              className="h-11 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              {seasonOptions.map(year => <option key={year} value={year}>{year}</option>)}
+            </select>
+          </div>
+          {!isOnline && <p role="status" className="text-sm text-muted-foreground">Connect to the internet to save crop plan changes.</p>}
+          <CropPlanFields
+            key={`${farm_id}-${viewingSeason}`}
+            busy={busy}
+            onBusyChange={setBusy}
+            onDirtyChange={setDirty}
+          />
         </div>
-        {!isOnline && <p role="status" className="text-sm text-muted-foreground">Connect to the internet to save crop plan changes.</p>}
-        <CropPlanFields
-          key={`${farm_id}-${viewingSeason}`}
-          busy={busy}
-          onBusyChange={setBusy}
-          onDirtyChange={setDirty}
-        />
         <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-          <AlertDialogContent>
+          {/* z-[70]: above this dialog's z-[60] overlay/content. */}
+          <AlertDialogContent overlayZIndex="z-[70]" className="z-[70]">
             <AlertDialogHeader>
               <AlertDialogTitle>Discard changes?</AlertDialogTitle>
               <AlertDialogDescription>Your unsaved crop plan edits will be lost.</AlertDialogDescription>
@@ -157,7 +166,12 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
         id, { crop, previousCrop },
       ]));
       const result = await saveCropPlan(edits);
-      if (result.status === 'saved') resetDraft();
+      if (result.status === 'saved') {
+        resetDraft();
+        // The store also toasts on its RPC path; the shared id makes Sonner show one
+        // toast (the second call updates the first). Never toast for failed/review.
+        toast.success(`Crop plan saved for ${viewingSeason}.`, { id: 'crop-plan-saved' });
+      }
       if (result.status === 'review') {
         setSavedCropsForReview(result.savedCrops);
         setUnavailableFieldIds(current => [...new Set([...current, ...result.unavailableFieldIds])]);

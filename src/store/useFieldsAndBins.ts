@@ -334,7 +334,7 @@ export function useFieldsAndBins({
       });
       if (error) throw error;
       applyPlans(new Map(Object.entries(data as Record<string, NonNullable<Field['plannedCrops']>>)));
-      toast.success(`Crop plan saved for ${viewingSeason}.`);
+      toast.success(`Crop plan saved for ${viewingSeason}.`, { id: 'crop-plan-saved' });
       return { status: 'saved' };
     } catch (error) {
       applyPlans(previousPlans);

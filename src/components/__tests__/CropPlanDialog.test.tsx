@@ -3,6 +3,9 @@ import { expect, it, vi } from 'vitest';
 import type { Field } from '@/types/farm';
 import CropPlanDialog from '../CropPlanDialog';
 
+const toast = vi.hoisted(() => ({ success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
 type TestField = Pick<Field, 'id' | 'name' | 'acreage' | 'deleted_at' | 'plannedCrops'>;
 
 const { saveCropPlan, getFields } = vi.hoisted(() => ({
@@ -146,4 +149,73 @@ it('removes only the unavailable field edit and preserves the rest of the draft'
   await waitFor(() => expect(saveCropPlan).toHaveBeenLastCalledWith({
     south: { crop: 'Soybean', previousCrop: null },
   }));
+});
+
+describe('save confirmation and 400px layout', () => {
+  const editNorthAndSave = async () => {
+    render(<CropPlanDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
+    await waitFor(() => expect(saveCropPlan).toHaveBeenCalled());
+  };
+
+  it('shows a success toast after a successful save', async () => {
+    saveCropPlan.mockResolvedValueOnce({ status: 'saved' });
+    await editNorthAndSave();
+    // Same id as the store's toast so Sonner shows a single toast.
+    expect(toast.success).toHaveBeenCalledWith('Crop plan saved for 2027.', { id: 'crop-plan-saved' });
+  });
+
+  it('does not show a success toast on a failed save', async () => {
+    toast.success.mockClear();
+    saveCropPlan.mockResolvedValueOnce({ status: 'failed' });
+    await editNorthAndSave();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('does not show a success toast on a review result (inline review UI instead)', async () => {
+    toast.success.mockClear();
+    saveCropPlan.mockResolvedValueOnce({ status: 'review', savedCrops: {}, unavailableFieldIds: ['north'] });
+    await editNorthAndSave();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Remove unavailable edits' })).toBeVisible();
+  });
+
+  it('keeps the header and close control visible above a scrolling body', () => {
+    render(<CropPlanDialog onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: /Crop Plan ·/ });
+    expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden', 'z-[60]');
+    // Centered positioning from the shared component is preserved.
+    expect(dialog).not.toHaveClass('left-0', 'right-0', 'app-shell');
+
+    const heading = screen.getByRole('heading', { name: /Crop Plan ·/ });
+    const header = heading.parentElement as HTMLElement;
+    expect(header).toHaveClass('shrink-0', 'pr-14');
+
+    const body = header.nextElementSibling as HTMLElement;
+    expect(body).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+
+    // The close button lives inside the non-scrolling dialog, not the scrolling body.
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.closest('[role="dialog"]')).toBe(dialog);
+    expect(body.contains(close)).toBe(false);
+  });
+
+  it.each(['Close', 'Escape', 'outside tap'])('stacks the discard confirmation above the dialog via %s', async method => {
+    render(<CropPlanDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
+
+    if (method === 'Close') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    if (method === 'Escape') fireEvent.keyDown(screen.getByLabelText('North planned crop'), { key: 'Escape' });
+    if (method === 'outside tap') {
+      await waitFor(() => {
+        fireEvent.pointerDown(document.body);
+        expect(screen.getByRole('alertdialog', { name: 'Discard changes?' })).toBeVisible();
+      });
+    }
+
+    const confirmation = screen.getByRole('alertdialog', { name: 'Discard changes?' });
+    expect(confirmation).toHaveClass('z-[70]');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Keep editing' }));
+  });
 });
