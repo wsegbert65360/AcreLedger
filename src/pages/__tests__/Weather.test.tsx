@@ -6,12 +6,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchExtendedWeather = vi.hoisted(() => vi.fn());
 const fetchComprehensiveRainfall = vi.hoisted(() => vi.fn());
+const getFreeSlotFieldIds = vi.hoisted(() => vi.fn());
+const fetchRainfallFromDaily = vi.hoisted(() => vi.fn());
 const getCurrentPosition = vi.hoisted(() => vi.fn());
 
 const farmState = vi.hoisted(() => ({
   fields: [] as { id: string; lat: number | null; lng: number | null }[],
   initialFetchComplete: true,
+  farm_id: 'farm-1' as string | null,
   session: null as { user: { id: string } } | null,
+}));
+
+const entState = vi.hoisted(() => ({
+  entitlement: null as null | { enforced: boolean; plan: string },
 }));
 
 const weatherHelpersMock = vi.hoisted(() => ({
@@ -37,7 +44,12 @@ vi.mock('@/store/farmStore', () => ({
     session: farmState.session,
     fields: farmState.fields,
     initialFetchComplete: farmState.initialFetchComplete,
+    farm_id: farmState.farm_id,
   }),
+}));
+
+vi.mock('@/hooks/useEntitlement', () => ({
+  useEntitlement: () => ({ entitlement: entState.entitlement, loading: false, cachedEntitlement: null, failed: false }),
 }));
 
 vi.mock('@/lib/native', () => ({
@@ -61,6 +73,13 @@ vi.mock('@/services/WeatherService', () => ({
 
 vi.mock('@/services/RainService', () => ({
   RainService: { fetchComprehensiveRainfall },
+}));
+
+vi.mock('@/services/RainfallDailyService', () => ({
+  RainfallDailyService: {
+    getFreeSlotFieldIds: (...args: unknown[]) => getFreeSlotFieldIds(...args),
+    fetchRainfallFromDaily: (...args: unknown[]) => fetchRainfallFromDaily(...args),
+  },
 }));
 
 vi.mock('@/components/weather/ForecastGrid', () => ({ default: () => null }));
@@ -175,10 +194,18 @@ describe('Weather page location fallback', () => {
     fetchComprehensiveRainfall.mockResolvedValue({
       '24h': 0, '72h': 0, '168h': 0, '7d': 0, sincePlanting: 0, sinceLastSpray: 0, periodEndUtc: '2026-09-02T00:00:00Z',
     });
+    getFreeSlotFieldIds.mockReset();
+    fetchRainfallFromDaily.mockReset();
+    getFreeSlotFieldIds.mockResolvedValue([]);
+    fetchRainfallFromDaily.mockResolvedValue({
+      '24h': 0.55, '72h': 1.2, '168h': 2.4, '7d': 2.4, sincePlanting: 0, sinceLastSpray: 0, periodEndUtc: '2026-07-15T15:00:00.000Z',
+    });
     getCurrentPosition.mockReset();
     farmState.fields = [];
     farmState.initialFetchComplete = true;
+    farmState.farm_id = 'farm-1';
     farmState.session = null;
+    entState.entitlement = null;
     nativeState.isNative = false;
     weatherHelpersMock.loadZip.mockReset();
     weatherHelpersMock.loadZip.mockReturnValue('');
@@ -347,5 +374,108 @@ describe('Weather page location fallback', () => {
       lng: -74.006,
     })));
     expect(screen.getByText('24h').parentElement?.textContent).toContain('0.42');
+    expect(getFreeSlotFieldIds).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+  });
+
+  it('keeps weather precipitation for a free farm field that is not a rainfall slot', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['other-field']);
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.33,
+      precip72h: 0.5,
+      precip168h: 0.8,
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.33');
+    expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('shows daily rainfall totals for a free farm slot field', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['field-9']);
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.1,
+      precip72h: 0.2,
+      precip168h: 0.3,
+    });
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.55');
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+  });
+
+  it('still reads daily rainfall when the slot lookup fails', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockRejectedValue(new Error('slots down'));
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.1,
+      precip72h: 0.2,
+      precip168h: 0.3,
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.55');
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it.each([
+    ['paid', { enforced: true, plan: 'paid' }],
+    ['complimentary', { enforced: true, plan: 'complimentary' }],
+    ['free while not enforced', { enforced: false, plan: 'free' }],
+  ])('uses the live rain path for a %s farm and does not look up slots', async (_label, entitlement) => {
+    entState.entitlement = entitlement;
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.1,
+      precip72h: 0.2,
+      precip168h: 0.3,
+    });
+    fetchComprehensiveRainfall.mockResolvedValue({
+      '24h': 0.42, '72h': 1.1, '168h': 2.2, '7d': 2.2, sincePlanting: 0, sinceLastSpray: 0, periodEndUtc: '2026-09-02T00:00:00Z',
+    });
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.42');
+    expect(fetchComprehensiveRainfall).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'field-9' }));
+    expect(getFreeSlotFieldIds).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
   });
 });

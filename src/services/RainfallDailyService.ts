@@ -5,8 +5,45 @@ import type { RainfallResult } from '@/services/RainService';
  * Free-tier rainfall: one total per day (the 24 hours ending 8:00 am Central),
  * read from Supabase instead of the live Rain API. The server decides which
  * fields a free farm may read (get_field_rainfall_daily raises P0402 otherwise).
+ * Callers on a locked free farm check getFreeSlotFieldIds first so a non-slot
+ * field never triggers that error.
  */
 export type DailyRainRow = { rain_date: string; rainfall_in: number };
+
+/**
+ * Slot fields for one farm, shared for the session. A failed lookup, and a
+ * successful empty list, are removed so the next call tries again. Concurrent
+ * callers share the in-flight promise.
+ *
+ * farm_rainfall_field_ids omits a slot whose coordinates were cleared.
+ * get_field_rainfall_daily still allows that field. Callers that treat a
+ * missing id as "not a slot" show the Pro message instead of the stored rows.
+ */
+const freeSlotFieldIdsCache = new Map<string, Promise<string[]>>();
+
+/** PostgREST returns SETOF uuid as strings; a row shape is accepted too. */
+function parseFreeSlotFieldIds(data: unknown): string[] {
+  if (!Array.isArray(data)) return [];
+  const ids: string[] = [];
+  for (const row of data) {
+    if (typeof row === 'string') {
+      if (row) ids.push(row);
+      continue;
+    }
+    if (row && typeof row === 'object') {
+      const record = row as Record<string, unknown>;
+      const id = record.farm_rainfall_field_ids ?? record.id;
+      if (typeof id === 'string' && id) ids.push(id);
+    }
+  }
+  return ids;
+}
+
+async function requestFreeSlotFieldIds(farmId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc('farm_rainfall_field_ids', { p_farm_id: farmId });
+  if (error) throw error;
+  return parseFreeSlotFieldIds(data);
+}
 
 const CHICAGO = 'America/Chicago';
 
@@ -91,5 +128,32 @@ export const RainfallDailyService = {
     const start = earliest < shiftDate(today, -400) ? shiftDate(today, -400) : earliest;
     const rows = await this.fetchDailyRows(args.fieldId, start, today);
     return summarizeDailyRainfall(rows, { today, ...args });
+  },
+
+  /**
+   * Active slot fields that still have coordinates. A non-empty list stays
+   * memoized until reload. An empty list is dropped after it resolves so a
+   * slot that appears later is picked up. One request is shared while in flight.
+   */
+  getFreeSlotFieldIds(farmId: string): Promise<string[]> {
+    const existing = freeSlotFieldIdsCache.get(farmId);
+    if (existing) return existing;
+    // The box lets the handler drop only this request, not a newer one.
+    const box: { current: Promise<string[]> | null } = { current: null };
+    const pending = requestFreeSlotFieldIds(farmId).then(
+      (ids) => {
+        if (ids.length === 0 && freeSlotFieldIdsCache.get(farmId) === box.current) {
+          freeSlotFieldIdsCache.delete(farmId);
+        }
+        return ids;
+      },
+      (err: unknown) => {
+        if (freeSlotFieldIdsCache.get(farmId) === box.current) freeSlotFieldIdsCache.delete(farmId);
+        throw err;
+      },
+    );
+    box.current = pending;
+    freeSlotFieldIdsCache.set(farmId, pending);
+    return pending;
   },
 };
