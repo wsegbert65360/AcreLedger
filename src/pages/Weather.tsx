@@ -113,7 +113,9 @@ export default function Weather() {
             result.precip24h = rainData['24h'];
             result.precip72h = rainData['72h'];
             result.precip168h = rainData['168h'];
-            result.rainfallBasis = 'rolling';
+            result.rainfallBasis = rainData.dailyReadingDate !== undefined ? 'daily' : 'rolling';
+            result.dailyReadingDate = rainData.dailyReadingDate;
+            result.rainWarning = rainData.dataWarning;
           }
         } catch (rainErr) {
           if ((rainErr as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return;
@@ -499,6 +501,7 @@ export function CurrentConditionsCard({ weather }: { weather: ExtendedWeatherDat
   const isError = !!weather.isError;
   const isRain = weather.isRainingNow;
   const ConditionIcon = getWeatherLucideIcon(weather.icon, weather.precipProb, weather.isRainingNow);
+  const daily = weather.rainfallBasis === 'daily';
   const calendarBasis = weather.rainfallBasis === 'calendar';
   const gusty = !isError && weather.gusts >= WIND_ALERT_MPH && weather.gusts > weather.wind;
   const sunrise = formatClockTime(weather.sunrise);
@@ -560,14 +563,15 @@ export function CurrentConditionsCard({ weather }: { weather: ExtendedWeatherDat
           <h2 className="text-sm font-bold text-foreground">Rainfall</h2>
           {!isError && (
             <p className="text-xs text-muted-foreground">
-              {calendarBasis ? 'Area estimate, completed days' : 'Radar estimate at your field'}
+              {daily ? (weather.dailyReadingDate ? 'Through ' + weather.dailyReadingDate + ' · 8 AM CT' : 'No reading') : calendarBasis ? 'Area estimate, completed days' : 'Radar estimate at your field'}
             </p>
           )}
         </div>
+        {weather.rainWarning && <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{weather.rainWarning}</p>}
         <div className="mt-1.5 grid grid-cols-3 gap-2">
-          <RainCell label={calendarBasis ? 'Yesterday' : '24h'} value={weather.precip24h} isError={isError} />
-          <RainCell label={calendarBasis ? 'Last 3 days' : '72h'} value={weather.precip72h} isError={isError} />
-          <RainCell label={calendarBasis ? 'Last 7 days' : '7d'} value={weather.precip168h} isError={isError} />
+          <RainCell label={daily ? 'Latest day' : calendarBasis ? 'Yesterday' : '24h'} value={weather.precip24h} isError={isError} />
+          <RainCell label={daily || calendarBasis ? 'Last 3 days' : '72h'} value={weather.precip72h} isError={isError} />
+          <RainCell label={daily || calendarBasis ? 'Last 7 days' : '7d'} value={weather.precip168h} isError={isError} />
         </div>
       </div>
 

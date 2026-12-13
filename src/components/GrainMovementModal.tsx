@@ -51,7 +51,8 @@ export default function GrainMovementModal({ open, onClose, initialData, mode = 
   }, [open, initialData]);
 
   const bu = (parseLocalizedNumber(bushels, preferences.locale) ?? NaN);
-  const m = (parseLocalizedNumber(moisture, preferences.locale) ?? NaN);
+  const optionalMoisture = initialData.type === 'out';
+  const m = optionalMoisture && !moisture.trim() ? null : parseLocalizedNumber(moisture, preferences.locale) ?? NaN;
   const isNegativeBushels = !isNaN(bu) && bu < 0;
 
   const validate = (): boolean => {
@@ -59,7 +60,7 @@ export default function GrainMovementModal({ open, onClose, initialData, mode = 
 
     if (!binId) next.binId = 'Select a storage bin.';
     if (!Number.isFinite(bu)) next.bushels = 'Enter a valid number.';
-    if (!Number.isFinite(m) || m < 0 || m > 100) next.moisture = 'Enter a value between 0 and 100.';
+    if (m !== null && (!Number.isFinite(m) || m < 0 || m > 100)) next.moisture = 'Enter a value between 0 and 100.';
     if (price && !Number.isFinite(parseLocalizedNumber(price, preferences.locale) ?? NaN)) next.price = 'Enter a valid price.';
 
     setErrors(next);
@@ -224,7 +225,7 @@ export default function GrainMovementModal({ open, onClose, initialData, mode = 
               )}
             </div>
             <div>
-              <Label htmlFor="moisture" className="text-muted-foreground font-mono text-xs font-bold">MOISTURE % *</Label>
+              <Label htmlFor="moisture" className="text-muted-foreground font-mono text-xs font-bold">MOISTURE %{!optionalMoisture && ' *'}</Label>
               <Input
                 id="moisture"
                 name="moisture"

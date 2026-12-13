@@ -40,12 +40,25 @@ export default function FieldList({ fields }: FieldListProps) {
   const augmentedFields = useMemo(() => {
     const displayAcreMap = buildDisplayFieldAcreMap(fields, cluAssignments);
 
+    const byField = <T extends { fieldId: string; seasonYear: number; deleted_at?: string | null }>(records: T[]) => {
+      const indexed = new Map<string, T[]>();
+      for (const row of records) {
+        if (row.deleted_at || row.seasonYear !== viewingSeason) continue;
+        const group = indexed.get(row.fieldId) ?? [];
+        group.push(row);
+        indexed.set(row.fieldId, group);
+      }
+      return indexed;
+    };
+    const plants = byField(plantRecords);
+    const sprays = byField(sprayRecords);
+    const fertilizers = byField(fertilizerApplications);
     return fields.map(field => {
       const summary = {
-        planted: plantRecords.some(r => r.fieldId === field.id && r.seasonYear === viewingSeason),
-        crop: getFieldPlantedCrop(plantRecords, field.id, viewingSeason),
-        sprayed: sprayRecords.filter(r => r.fieldId === field.id && r.seasonYear === viewingSeason).length,
-        fertilized: fertilizerApplications.filter(r => r.fieldId === field.id && r.seasonYear === viewingSeason).length,
+        planted: plants.has(field.id),
+        crop: getFieldPlantedCrop(plants.get(field.id), field.id, viewingSeason),
+        sprayed: sprays.get(field.id)?.length ?? 0,
+        fertilized: fertilizers.get(field.id)?.length ?? 0,
       };
       return {
         ...field,
@@ -73,7 +86,7 @@ export default function FieldList({ fields }: FieldListProps) {
       )}
       <div
         style={pullStyle}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-x-10 lg:gap-x-4"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-x-5 lg:gap-3 2xl:grid-cols-3"
         {...handlers}
       >
         {augmentedFields.map(field => (

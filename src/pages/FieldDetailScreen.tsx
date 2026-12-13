@@ -165,7 +165,7 @@ export default function FieldDetailScreen() {
   const cropStyles = getPlantedCropColorStyles(latestPlanting?.crop);
 
   const fmtRain = (val: number | undefined | null) =>
-    val != null ? val.toFixed(2) : '0.00';
+    val != null ? val.toFixed(2) : '—';
 
   const daysSinceSpray = useMemo(() => {
     if (!latestSpray?.sprayDate) return null;
@@ -620,7 +620,7 @@ export default function FieldDetailScreen() {
 
           <div className="grid grid-cols-3 gap-4">
             {[
-              { label: '24 Hours', value: fmtRain(rainStats?.['24h']), unit: '"' },
+              { label: rainStats?.dailyReadingDate !== undefined ? 'Latest day' : '24 Hours', value: fmtRain(rainStats?.['24h']), unit: '"' },
               { label: '72 Hours', value: fmtRain(rainStats?.['72h']), unit: '"' },
               { label: '7 Days', value: fmtRain(rainStats?.['7d']), unit: '"' },
               { label: 'Planted', value: fmtRain(rainStats?.sincePlanting), sub: 'Since', unit: '"' },
@@ -653,7 +653,7 @@ export default function FieldDetailScreen() {
           <div className="flex flex-col gap-2 text-xs text-muted-foreground font-medium bg-muted/50 p-2 rounded-lg">
             <div className="flex items-center gap-2">
               <Info size={12} />
-              Data updated hourly. {rainStats?.periodEndUtc && `Last synced: ${new Date(rainStats.periodEndUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+              {rainStats?.dailyReadingDate !== undefined ? (rainStats.dailyReadingDate ? 'Daily reading through ' + rainStats.dailyReadingDate + ' at 8 AM CT' : 'No reading') : rainStats?.periodEndUtc && `Last synced: ${new Date(rainStats.periodEndUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
             </div>
             {rainStats?.dataWarning && (
               <div className="flex items-start gap-2 text-amber-600 dark:text-amber-400 font-bold uppercase tracking-tighter bg-amber-500/10 p-1.5 rounded border border-amber-500/20">

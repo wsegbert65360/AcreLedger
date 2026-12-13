@@ -40,7 +40,7 @@ export type PremiumFeature = (typeof PREMIUM_FEATURES)[number];
  * (authorizeReportExport) and fail closed. Reports are still built on the device.
  */
 const PAID_REPORT_TYPES: ReadonlySet<string> = new Set([
-  'fsa-plant', 'insurance-production', 'spray-audit', 'fertilizer-summary', 'hay-summary',
+  'fsa-plant', 'insurance-production', 'spray-audit', 'custom-spray', 'calendar-year', 'fertilizer-summary', 'hay-summary',
   'landlord-statement', 'farm-owner-summary', 'cattle-csv', 'cattle-treatment-record',
 ]);
 

@@ -1,9 +1,8 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
 
-import { useUndoDelete } from '@/hooks/useUndoDelete';
+import { useDeletions } from '@/context/useDeletions';
 import { buildDisplayFieldAcreMap, getBoundaryFieldAcres } from '@/lib/fieldAcreage';
 import { useFarm } from '@/store/farmStore';
 import { useAppPreferences, type LocaleCode } from '@/store/useAppPreferences';
@@ -71,27 +70,14 @@ function FieldCard({
 }
 
 export default function FieldManager() {
-  const { fields: allFields, cluAssignments, deleteField, fetchError, farm_id, session } = useFarm();
+  const { fields: allFields, cluAssignments, fetchError, session } = useFarm();
 
   const { preferences } = useAppPreferences(session?.user?.id ?? null);
 
   const [editField, setEditField] = useState<Field | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  const commitDelete = useCallback(async (ids: string[], _context: string, requestedFarmId?: string | null) => {
-    if (!farm_id || requestedFarmId !== farm_id) return false;
-    const results: boolean[] = [];
-    for (const id of ids) results.push(await deleteField(id));
-    if (results.some(r => !r)) {
-      throw new Error('One or more field deletions failed');
-    }
-  }, [deleteField, farm_id]);
-
-  const { pending: pendingDeletes, requestDelete } = useUndoDelete<string>({
-    farm_id,
-    onCommit: commitDelete,
-    onError: () => toast.error('Failed to delete field. It remains visible.'),
-  });
+  const { fields: { pending: pendingDeletes, requestDelete } } = useDeletions();
 
   const activeFields = useMemo(() =>
     allFields.filter(f => !f.deleted_at && !pendingDeletes.has(f.id)),

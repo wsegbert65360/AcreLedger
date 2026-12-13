@@ -110,15 +110,15 @@ export default function HistoryFeed({ records, selected, onToggle, onEdit, onDup
   }
 
   return (
-    <div className="space-y-2">
-      {records.map((record, idx) => {
+    <div className="grid min-w-0 gap-2 md:grid-cols-2 xl:gap-3">
+      {records.map((record) => {
         const info = getRecordInfo(record, binNames, preferences.locale);
         const id = record.data.id;
         return (
           <RecordListItem
-            key={`${record.type}-${id}-${idx}`}
+            key={`${record.type}-${id}`}
             id={id}
-            type={record.type as any}
+            type={record.type}
             title={info.title}
             subtitle={info.subtitle}
             details={info.details}

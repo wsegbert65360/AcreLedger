@@ -313,3 +313,19 @@ describe('AddGrainModal adjustment path', () => {
     expect(toast.warning).toHaveBeenCalledWith('This change would leave negative bin inventory.');
   });
 });
+
+it('rejects out-of-range adjustments and accepts both endpoints', () => {
+  render(<AddGrainModal bin={bin} open onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: /inventory adjustment/i }));
+  fireEvent.change(screen.getByLabelText(/bushels/i), { target: { value: '20' } });
+  const save = screen.getByRole('button', { name: /save inventory/i });
+  for (const value of ['-1', '150']) {
+    fireEvent.change(screen.getByLabelText(/moisture/i), { target: { value } });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('0 to 100');
+  }
+  for (const value of ['0', '100']) {
+    fireEvent.change(screen.getByLabelText(/moisture/i), { target: { value } });
+    expect(save).toBeEnabled();
+  }
+});

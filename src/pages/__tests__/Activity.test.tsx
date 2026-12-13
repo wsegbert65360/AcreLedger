@@ -8,6 +8,7 @@
  */
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { DeletionProvider } from '@/context/DeletionProvider';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { toast } from 'sonner';
@@ -164,7 +165,7 @@ function installFarmMock(overrides: Record<string, unknown> = {}) {
 function renderActivity(route: string) {
   return render(
     <MemoryRouter initialEntries={[route]}>
-      <Activity />
+      <DeletionProvider><Activity /></DeletionProvider>
     </MemoryRouter>
   );
 }
@@ -280,7 +281,7 @@ describe('Activity query-driven tab selection', () => {
   beforeEach(() => installFarmMock({ sprayRecords: [makeSprayRecord({})] }));
 
   it('keeps Log Activity from shrinking or wrapping', () => {
-    render(<MemoryRouter><Activity /></MemoryRouter>);
+    render(<MemoryRouter><DeletionProvider><Activity /></DeletionProvider></MemoryRouter>);
     expect(screen.getByRole('button', { name: /Log Activity/i })).toHaveClass('shrink-0', 'whitespace-nowrap');
   });
 
@@ -322,7 +323,7 @@ describe('Activity readiness deep links', () => {
     installFarmMock({ sprayRecords: [makeSprayRecord({})] });
     rerender(
       <MemoryRouter initialEntries={['/activity?record=s1&type=spray']}>
-        <Activity />
+        <DeletionProvider><Activity /></DeletionProvider>
       </MemoryRouter>
     );
 
@@ -419,6 +420,14 @@ describe('Activity deletion safety', () => {
     expect(grainDelete).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
+  it('reports partial success for independent record types', async () => {
+    installFarmMock({ deleteHarvestRecords: vi.fn().mockResolvedValue(true), deleteGrainMovements: vi.fn().mockResolvedValue(false) });
+    renderActivity('/activity');
+    await undoMock.options!.onCommit(['h1', 'g1'], [{ type: 'harvest', data: harvest },
+      { type: 'grain', data: { ...grain, harvestRecordId: undefined } }], 'farm-1');
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('1 deleted. 1 could not be confirmed.'));
+  });
+
   it('finishes harvest deletion before starting unrelated grain deletion', async () => {
     let release!: () => void;
     const harvestDelete = vi.fn(() => new Promise<boolean>(resolve => { release = () => resolve(true); }));
@@ -437,4 +446,13 @@ describe('Activity deletion safety', () => {
     expect(await undoMock.options!.onCommit(['g1'], [{ type: 'grain', data: grain }], 'farm-1')).toBe(false);
     expect(grainDelete).not.toHaveBeenCalled();
   });
+});
+
+it('separates custom spray exports and disables the empty audit PDF', () => {
+  installFarmMock({ customSprayRecords: [
+    { id: 'custom1', fieldId: field.id, fieldName: field.name, applicator: 'Outside', date: '2026-06-01', seasonYear: 2026, timestamp: 1, deleted_at: null },
+  ] });
+  renderActivity('/activity?tab=spray');
+  expect(screen.getByRole('button', { name: 'Custom PDF (1)' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Audit PDF (0)' })).toBeDisabled();
 });

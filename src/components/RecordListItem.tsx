@@ -30,7 +30,7 @@ export default function RecordListItem({
   return (
     <div
       onClick={(e) => onToggle(id, e.shiftKey)}
-      className={`group relative p-3 rounded-lg border transition-all cursor-pointer ${isSelected
+      className={`group relative min-w-0 p-3 rounded-lg border transition-all cursor-pointer ${isSelected
           ? 'bg-primary/5 border-primary ring-1 ring-primary/20'
           : 'bg-card border-border hover:border-border/80'
         }`}
@@ -45,7 +45,7 @@ export default function RecordListItem({
             {warning && <AlertTriangle size={12} className="text-amber-500 shrink-0" />}
             <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">{subtitle}</p>
           </div>
-          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground/70">{details}</p>
+          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{details}</p>
           {date && (
             <p className="mt-0.5 font-mono text-xs text-muted-foreground">{date}</p>
           )}
@@ -72,7 +72,7 @@ export default function RecordListItem({
               <button
                 onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
                 type="button"
-                aria-label="Duplicate record"
+                aria-label={`Duplicate record for ${title}, ${date}`}
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 title="Duplicate record"
               >
@@ -82,7 +82,7 @@ export default function RecordListItem({
             <button
               onClick={(e) => { e.stopPropagation(); onEdit(); }}
               type="button"
-              aria-label="Edit record"
+              aria-label={`Edit record for ${title}, ${date}`}
               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               title="Edit record"
             >

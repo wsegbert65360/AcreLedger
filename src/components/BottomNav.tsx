@@ -63,7 +63,7 @@ export default function BottomNav() {
 
   return (
     <nav aria-label="Primary" className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/70 bg-card/90 shadow-[0_-8px_30px_hsl(var(--foreground)/0.06)] backdrop-blur-xl print:hidden pb-[env(safe-area-inset-bottom)] lg:hidden">
-      <div className="relative mx-auto flex w-full min-w-0 max-w-lg items-center px-2">
+      <div className="relative mx-auto flex w-full min-w-0 max-w-xl items-center px-1 sm:px-2">
         {navTabs.map(({ path, icon: Icon, label }) => {
           const active = pathname === path;
           return (
@@ -92,7 +92,7 @@ export default function BottomNav() {
                 )}
                 <Icon size={22} strokeWidth={active ? 2.5 : 1.5} />
               </div>
-              <span className={`max-w-full truncate text-center text-xs ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
+              <span className={`max-w-full truncate text-center text-xs max-[359px]:text-[11px] ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
             </Link>
           );
         })}

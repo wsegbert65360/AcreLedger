@@ -53,14 +53,15 @@ export function summarizeDailyRainfall(
   const spray = day(opts.sinceLastSprayDate);
   const stale = !latest || latest < shiftDate(opts.today, -2);
   return {
-    '24h': latest ? round3(sorted[sorted.length - 1].rainfall_in) : 0,
-    '72h': latest ? sumFrom(sorted, shiftDate(latest, -2)) : 0,
-    '168h': latest ? sumFrom(sorted, shiftDate(latest, -6)) : 0,
-    '7d': latest ? sumFrom(sorted, shiftDate(latest, -6)) : 0,
-    sincePlanting: opts.sincePlantingDate ? (planting ? sumAfter(sorted, planting) : null) : 0,
-    sinceLastSpray: opts.sinceLastSprayDate ? (spray ? sumAfter(sorted, spray) : null) : 0,
+    dailyReadingDate: latest,
+    '24h': latest ? round3(sorted[sorted.length - 1].rainfall_in) : null,
+    '72h': latest ? sumFrom(sorted, shiftDate(latest, -2)) : null,
+    '168h': latest ? sumFrom(sorted, shiftDate(latest, -6)) : null,
+    '7d': latest ? sumFrom(sorted, shiftDate(latest, -6)) : null,
+    sincePlanting: !latest ? null : opts.sincePlantingDate ? (planting ? sumAfter(sorted, planting) : null) : 0,
+    sinceLastSpray: !latest ? null : opts.sinceLastSprayDate ? (spray ? sumAfter(sorted, spray) : null) : 0,
     periodEndUtc: (opts.now ?? new Date()).toISOString(),
-    dataWarning: stale ? 'Daily rainfall has not updated recently. Totals are from the last available reading.' : undefined,
+    dataWarning: !latest ? 'No daily rainfall reading available.' : stale ? 'Daily rainfall has not updated recently. Totals are from the last available reading.' : undefined,
   };
 }
 

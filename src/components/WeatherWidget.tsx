@@ -177,7 +177,9 @@ export default function WeatherBar() {
           ...prev,
           precip24h: rainData['24h'],
           precip72h: rainData['72h'],
-          rainfallBasis: 'rolling',
+          rainfallBasis: rainData.dailyReadingDate !== undefined ? 'daily' : 'rolling',
+          dailyReadingDate: rainData.dailyReadingDate,
+          rainWarning: rainData.dataWarning,
         }));
       } catch (rainErr) {
         if ((rainErr as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return;
@@ -261,7 +263,7 @@ export default function WeatherBar() {
   return (
     <div
       id="coachmark-weather"
-      className="group relative flex min-h-[96px] cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-3 shadow-sm transition-all hover:border-primary/20 hover:shadow-md active:scale-[0.985] min-[380px]:p-4"
+      className={`group relative flex min-h-[96px] cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-3 shadow-sm transition-all hover:border-primary/20 hover:shadow-md active:scale-[0.985] min-[380px]:p-4 ${weather.rainWarning ? '!pb-7' : ''}`}
       onClick={handleBarActivate}
       role="button"
       tabIndex={0}
@@ -337,7 +339,7 @@ export default function WeatherBar() {
           <dd className="order-1 font-mono text-lg font-bold">
             {showValues ? formatRainInches(weather.precip24h) : '—'}
           </dd>
-          <dt className="order-2 text-xs text-muted-foreground">{weather.rainfallBasis === 'calendar' ? 'Yesterday' : 'Rain 24h'}</dt>
+          <dt className="order-2 text-xs text-muted-foreground">{weather.rainfallBasis === 'daily' ? (weather.dailyReadingDate ? 'Rain ' + weather.dailyReadingDate.slice(5) : 'No reading') : weather.rainfallBasis === 'calendar' ? 'Yesterday' : 'Rain 24h'}</dt>
         </div>
 
         <div className="flex flex-col items-center">
@@ -347,6 +349,7 @@ export default function WeatherBar() {
           <dt className="order-2 text-xs text-muted-foreground">Rain chance</dt>
         </div>
       </dl>
+      {weather.rainWarning && <span role="status" className="absolute bottom-1 left-3 right-3 truncate text-xs text-amber-700 dark:text-amber-300">{weather.rainWarning}</span>}
 
       <ChevronRight size={16} aria-hidden="true" className="hidden shrink-0 text-muted-foreground/40 transition-colors group-hover:text-muted-foreground sm:block" />
 

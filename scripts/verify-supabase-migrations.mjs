@@ -64,7 +64,7 @@ try {
     CREATE ROLE authenticated;
     CREATE ROLE service_role;
     CREATE SCHEMA auth;
-    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_app_meta_data jsonb DEFAULT '{}'::jsonb);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
       'SELECT NULL::uuid';
     CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS
@@ -91,6 +91,25 @@ try {
       replayFailure = { file, message };
       break;
     }
+  }
+  if (!replayFailure) {
+    await db.exec(`
+      CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+        'SELECT ''10000000-0000-0000-0000-000000000001''::uuid';
+      INSERT INTO auth.users(id, email) VALUES (auth.uid(), 'fixture@example.invalid');
+      INSERT INTO public.farms(id, name) VALUES (auth.uid(), 'Fixture');
+      UPDATE public.profiles SET farm_id = auth.uid(), farm_role = 'owner', active_season = 2026 WHERE id = auth.uid();
+      INSERT INTO public.county_assignments(farm_id, subject_type, subject_key, tract_key, clu_number, method)
+        VALUES (auth.uid(), 'clu', 'tract:1', 'tract', '1', 'unresolved');
+      UPDATE public.county_assignments SET review_status='reviewed';
+      UPDATE public.county_assignments SET deleted_at=now();
+    `);
+    assert.equal((await db.query("select count(*)::int as n from public.county_assignment_history")).rows[0].n, 3);
+    const file = { _pre_season_reset: true, _rollback_tables: ['cattle_groups','equipment','county_assignments','cattle_treatments'],
+      equipment: [], cattle_groups: [], cattle_treatments: [], county_assignments: [] };
+    await db.query('select public.restore_farm_backup($1::jsonb, null)', [JSON.stringify(file)]);
+    const undo = await db.query('select public._pre_season_payload_for_undo($1::jsonb, auth.uid()) as snapshot', [JSON.stringify(file)]);
+    assert.equal('equipment' in undo.rows[0].snapshot, false);
   }
 } finally {
   await db.close();

@@ -50,6 +50,7 @@ const zero = { cows: 0, heifers: 0, bulls: 0, calves: 0, steers: 0, stockers: 0 
 beforeEach(() => {
   farm.cattleGroups = [group];
   farm.cattleEvents = [];
+  farm.cattleTreatments = [];
   farm.fields = [
     { id: 'f1', name: 'Corn North', intendedUse: 'Row crop', deleted_at: null },
     { id: 'f2', name: 'Back Pasture', intendedUse: 'Pasture', deleted_at: null },
@@ -177,6 +178,25 @@ const mixed: CattleGroup = {
 
 describe('CattleRemoveDialog', () => {
   beforeEach(() => { farm.cattleGroups = [mixed, group]; });
+
+  it('lists every class warning, latest first, and lets the user confirm or cancel', async () => {
+    farm.cattleTreatments = [
+      { id: 'a', groupId: mixed.id, cattleClass: 'cows', product: 'Short', treatedOn: '2026-11-25', withdrawalUntil: '2026-11-27' },
+      { id: 'b', groupId: mixed.id, cattleClass: 'steers', product: 'Long', treatedOn: '2026-11-25', withdrawalUntil: '2026-12-03' },
+    ];
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      render(<CattleRemoveDialog group={mixed} mode="sell" onClose={vi.fn()} />);
+      type('Steers (24)', '2'); type('Cows (40)', '3');
+      fireEvent.click(screen.getByRole('button', { name: 'Save sale' }));
+      expect(confirm.mock.calls[0][0]).toMatch(/Long.*\n.*Short/);
+      expect(farm.logCattleEvent).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Save sale' }));
+      await waitFor(() => expect(farm.logCattleEvent).toHaveBeenCalledTimes(2));
+    } finally {
+      confirm.mockRestore();
+    }
+  });
 
   it('sells several classes in one save with the buyer', async () => {
     const onClose = vi.fn();

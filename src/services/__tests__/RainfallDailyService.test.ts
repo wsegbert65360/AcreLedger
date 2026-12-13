@@ -31,7 +31,11 @@ describe('summarizeDailyRainfall', () => {
   it('warns when the newest reading is stale and handles no data', () => {
     expect(summarizeDailyRainfall(rows, { today: '2026-07-20' }).dataWarning).toMatch(/not updated/);
     const empty = summarizeDailyRainfall([], { today: '2026-07-15' });
-    expect(empty['24h']).toBe(0);
+    expect(empty['24h']).toBeNull();
+    expect(empty.dailyReadingDate).toBeNull();
+    const dry = summarizeDailyRainfall([{ rain_date: '2026-07-15', rainfall_in: 0 }], { today: '2026-07-15' });
+    expect(dry['24h']).toBe(0);
+    expect(dry.dailyReadingDate).toBe('2026-07-15');
     expect(empty.dataWarning).toBeDefined();
   });
 });

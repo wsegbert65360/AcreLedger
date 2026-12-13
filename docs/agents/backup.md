@@ -10,6 +10,8 @@ Moved from AGENTS.md. This file is the agent rule. Architecture detail stays in 
 
 ## Backup and Restore
 
+- Settings backups include cattle treatments and current county assignments. Keep cattle, equipment and county assignments out of both server and downloaded pre-season snapshots. Ignore those arrays in legacy pre-season restores, even if present.
+
 Canonical detail: [BLUEPRINT → Backup / Restore Farm Ownership](../../BLUEPRINT.md#backup--restore-farm-ownership).
 
 This file is the in-app farm JSON backup (Settings → Backup Data). Object GRANT/privilege capture for the owner SQL disaster-recovery dump is in [owner-dr.md](./owner-dr.md); do not mix the two.

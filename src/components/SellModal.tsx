@@ -64,6 +64,7 @@ export default function SellModal({ bin, open, onClose }: SellModalProps) {
         if (amount == null || amount <= 0 || parsedPrice === null && price.trim() !== ''
             || (moisture.trim() !== '' && (m == null || !Number.isFinite(m) || m < 0 || m > 100))) {
             native.haptic.error();
+            toast.error(parsedPrice == null && price.trim() ? 'Enter a valid price.' : 'Enter moisture from 0 to 100% or leave it blank.');
             return;
         }
         if (inventoryWarning) toast.warning(inventoryWarning);
@@ -110,7 +111,7 @@ export default function SellModal({ bin, open, onClose }: SellModalProps) {
 
     return (
         <Dialog open={open} onOpenChange={(open) => { if (!open) onClose(); }}>
-            <DialogContent className="bg-card border-harvest/30 max-w-sm">
+            <DialogContent className="bg-card border-harvest/30 max-w-sm flex max-h-[90dvh] flex-col overflow-hidden p-4 sm:p-6">
                 <DialogHeader>
                     <DialogTitle className="flex items-center flex-wrap gap-2 text-harvest font-bold text-lg">
                         <div className="flex items-center gap-2">
@@ -126,7 +127,7 @@ export default function SellModal({ bin, open, onClose }: SellModalProps) {
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4 py-2">
+                <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-2">
                     {/* Inventory Info */}
                     <div className="bg-muted/50 rounded-lg p-3 border border-border">
                         <div className="text-xs font-mono text-muted-foreground uppercase tracking-widest">Available Inventory</div>
@@ -211,7 +212,7 @@ export default function SellModal({ bin, open, onClose }: SellModalProps) {
                     </div>
                 </div>
 
-                <DialogFooter className="pt-2">
+                <DialogFooter className="shrink-0 border-t pt-3">
                     <Button
                         onClick={handleSubmit}
                         disabled={isSaving || parsedBushels == null || parsedBushels <= 0}

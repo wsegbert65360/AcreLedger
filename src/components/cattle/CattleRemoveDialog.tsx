@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
-import { groupCounts } from '@/lib/cattle/counts';
+import { COUNT_TITLES, groupCounts } from '@/lib/cattle/counts';
 import { withdrawalConflicts } from '@/lib/cattle/health';
 import { emptyClassText, parseClassLines } from '@/lib/cattle/lines';
 import { CATTLE_DEATH_CAUSE_LABELS, isFutureDate } from '@/lib/cattle/ui';
@@ -72,13 +72,19 @@ export default function CattleRemoveDialog({ group, mode, onClose }: { group: Ca
       if (problem) return fail(problem);
     }
     if (mode === 'sell') {
-      for (const line of lines) {
-        const held = withdrawalConflicts(cattleTreatments, cattleEvents, group.id, date, line.cls);
-        if (held.length > 0) {
-          const worst = held[0];
-          if (!window.confirm(`${worst.product} is still in withdrawal until ${formatIsoDate(worst.withdrawalUntil)}. Sell these head anyway?`)) return undefined;
-          break;
+      const conflicts = new Map<string, { product: string; until: string; classes: string[] }>();
+      for (const { cls } of lines) {
+        for (const item of withdrawalConflicts(cattleTreatments, cattleEvents, group.id, date, cls)) {
+          const warning = conflicts.get(item.id) ?? { product: item.product, until: item.withdrawalUntil, classes: [] as string[] };
+          warning.classes.push(COUNT_TITLES[cls]);
+          conflicts.set(item.id, warning);
         }
+      }
+      const holds = [...conflicts.values()].sort((a, b) => b.until.localeCompare(a.until));
+      if (holds.length) {
+        const details = holds.map(item =>
+          item.classes.join(', ') + ' — ' + item.product + ' until ' + formatIsoDate(item.until));
+        if (!window.confirm(['Active withdrawal periods', ...details, '', 'Sell these head anyway?'].join('\n'))) return;
       }
     }
 

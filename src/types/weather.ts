@@ -1,7 +1,9 @@
 export interface WeatherData {
     latitude?: number;
     longitude?: number;
-    rainfallBasis?: 'calendar' | 'rolling';
+    rainfallBasis?: 'calendar' | 'rolling' | 'daily';
+    dailyReadingDate?: string | null;
+    rainWarning?: string;
     wind: number;
     temp: number;
     humidity: number;
@@ -25,7 +27,9 @@ export interface ForecastDay {
 }
 
 export interface ExtendedWeatherData {
-    rainfallBasis?: 'calendar' | 'rolling';
+    rainfallBasis?: 'calendar' | 'rolling' | 'daily';
+    dailyReadingDate?: string | null;
+    rainWarning?: string;
     temp: number;
     feelsLike: number;
     humidity: number;

@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { FileText, Printer, History as HistoryIcon, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { usePendingDeletes } from '@/context/useDeletions';
 import { useFarm } from '@/store/farmStore';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { useFsaOperator } from '@/hooks/useFsaOperator';
@@ -24,6 +25,8 @@ import { loadBundledFsaTracts, mergeBundledFsaTracts } from '@/lib/bundledFsaTra
 import { LANDLORD_ACTIVITY_LABELS, isBaleOnly, buildFsa578Rows, buildInsuranceProductionReport, calculateFsa578PlantedAcreTotals, generateMissouriLog, exportFsa578Data, exportInsuranceProductionCsv, exportInsuranceProductionPdf, exportFertilizerData, generateLandlordSummary, generateLandlordSummaryCSV, getFieldLandlordNames, exportToPdf, exportOwnerSummaryPdf, exportFsa578WorksheetPdf, validateFsa578Rows } from '@/lib/complianceReports';
 import { downloadFile } from '@/lib/downloadFile';
 import { sanitizeNativeFileName } from '@/lib/native';
+import { exportCustomSpray } from '@/lib/customSprayReport';
+import CalendarYearReport from '@/components/reports/CalendarYearReport';
 import { generateSprayPDF } from '@/lib/sprayExport';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import { Button } from '@/components/ui/button';
@@ -57,11 +60,13 @@ import { defaultProfileForCountry } from '@/lib/compliance/profiles';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-type ReportTab = 'fsa-plant' | 'spray-audit' | 'fertilizer-summary' | 'insurance-production' | 'hay-summary' | 'landlord-statement' | 'work-requests';
+type ReportTab = 'calendar-year' | 'custom-spray' | 'fsa-plant' | 'spray-audit' | 'fertilizer-summary' | 'insurance-production' | 'hay-summary' | 'landlord-statement' | 'work-requests';
 
 const TABS: { key: ReportTab; icon: typeof ACTIVITY_ICONS.plant; label: string; color: string }[] = [
   { key: 'fsa-plant',          icon: ACTIVITY_ICONS.plant,      label: 'FSA-578',     color: ACTIVITY_TEXT_COLORS.plant },
   { key: 'spray-audit',        icon: ACTIVITY_ICONS.spray,      label: 'Spray Audit', color: ACTIVITY_TEXT_COLORS.spray },
+  { key: 'custom-spray', icon: ACTIVITY_ICONS.customSpray, label: 'Custom Spray', color: ACTIVITY_TEXT_COLORS.customSpray },
+  { key: 'calendar-year', icon: HistoryIcon, label: 'Calendar Year', color: 'text-primary' },
   { key: 'fertilizer-summary', icon: ACTIVITY_ICONS.fertilizer, label: 'Fertilizer',  color: ACTIVITY_TEXT_COLORS.fertilizer },
   { key: 'insurance-production',        icon: ACTIVITY_ICONS.harvest,    label: 'Insurance',   color: ACTIVITY_TEXT_COLORS.harvest },
   { key: 'hay-summary',        icon: ACTIVITY_ICONS.hay,        label: 'Hay Summary', color: ACTIVITY_TEXT_COLORS.hay },
@@ -120,6 +125,7 @@ function paidReportNode(
 
 export default function Reports() {
   const navigate = useNavigate();
+  const deleting = usePendingDeletes();
   const [searchParams] = useSearchParams();
   const {
     plantRecords:         allPlant,
@@ -651,18 +657,18 @@ export default function Reports() {
               <p className="text-xs text-muted-foreground">FSA & Compliance</p>
             </div>
           </div>
-          {/* Single print button — header only, consistent across all tabs */}
           <div className="flex items-center gap-2">
             <SyncStatusIndicator />
-            <Button
+            {tab !== 'calendar-year' && <Button
               type="button"
               variant="outline"
+              disabled={deleting}
               onClick={handlePrint}
               className="hidden h-11 rounded-lg bg-card px-3 text-sm lg:inline-flex print:hidden"
             >
               <Printer size={16} />
               Print
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -674,20 +680,30 @@ export default function Reports() {
           onValueChange={(value) => setTab(value as ReportTab)}
           className="min-w-0 max-w-full space-y-4"
         >
-        {/* Season Selector */}
-        <div className="flex min-h-14 min-w-0 items-center justify-between gap-4 rounded-2xl border border-border bg-muted/30 px-3 py-2 print:hidden">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 print:hidden">
+          <div className="min-w-0 flex-1 lg:hidden">
+            <label htmlFor="report-picker" className="sr-only">Choose report</label>
+            <select id="report-picker" name="report" value={tab} onChange={e => setTab(e.target.value as ReportTab)}
+              className="h-11 w-full rounded-xl border bg-card px-3 text-sm font-semibold">
+              {TABS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+            </select>
+          </div>
+        {tab !== 'calendar-year' && (
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl lg:w-full lg:border lg:bg-muted/30 lg:px-3 lg:py-2 print:hidden">
+          <div className="hidden min-w-0 items-center gap-2 lg:flex">
             <HistoryIcon size={16} className="shrink-0 text-muted-foreground" />
             <span className="truncate text-xs font-semibold text-muted-foreground">Season view</span>
           </div>
           <SeasonSelect className="max-w-[6.5rem] shrink bg-background text-sm" />
         </div>
 
+        )}
+        </div>
         {/* Tab Bar — flex-1 shrink-0 allows tabs to fill screen width equally on desktop, but never shrink below content size on mobile */}
-        <div className="relative min-w-0 max-w-full print:hidden">
+        <div className="relative hidden min-w-0 max-w-full lg:block print:hidden">
         <TabsList
           aria-label="Report type"
-          className="no-scrollbar flex h-auto w-full min-w-0 max-w-full justify-start gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1"
+          className="flex h-auto w-full min-w-0 max-w-full flex-wrap justify-start gap-1 rounded-2xl border border-border bg-card p-1"
         >
           {TABS.map(t => (
             <TabsTrigger
@@ -702,12 +718,10 @@ export default function Reports() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-1 bottom-1 z-10 w-8 rounded-r-2xl bg-gradient-to-l from-card via-card/60 to-transparent"
-        />
         </div>
 
+        {deleting && <p role="status" className="rounded-xl border bg-card p-4">Reports will refresh when pending deletions finish. Use Undo to keep those records.</p>}
+        {!deleting && <>
         {/* ── FSA Planting Report ─────────────────────────────────────────────── */}
         <TabsContent value="fsa-plant" className="mt-0">
           {paidReportNode(
@@ -744,6 +758,38 @@ export default function Reports() {
         </TabsContent>
 
         {/* ── Spray Audit ─────────────────────────────────────────────────────── */}
+        <TabsContent value="calendar-year" className="mt-0">
+          {paidReportNode('calendar-year', entitlement, cachedEntitlement, failed,
+            <ReportPreview title="Calendar year activity" headers={[]} rows={[]} />,
+            <CalendarYearReport key={farm_id} onPrint={handlePrint} />)}
+        </TabsContent>
+        <TabsContent value="custom-spray" className="mt-0">
+          {paidReportNode('custom-spray', entitlement, cachedEntitlement, failed,
+            <ReportPreview title="Custom spray applications" headers={['Field', 'Applicator']}
+              rows={customSprayRecords.map(r => ({ id: r.id, cells: [r.fieldName, r.applicator] }))} />,
+            <section className="space-y-4 rounded-2xl border bg-card p-4 lg:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold">Custom spray applications</h2>
+                  <p className="text-sm text-muted-foreground">{viewingSeason} · {customSprayRecords.length} outside application{customSprayRecords.length === 1 ? '' : 's'} · Excluded from Spray Audit</p>
+                </div>
+                <div className="flex gap-2 print:hidden">
+                  {(['pdf','csv'] as const).map(format => <Button key={format} className="h-11" variant={format === 'pdf' ? 'default' : 'outline'}
+                    disabled={!customSprayRecords.length} onClick={() => void withAuthorizedReportExport(supabase, farm_id, 'custom-spray',
+                      () => exportCustomSpray(customSprayRecords, farmName, viewingSeason, format))
+                      .catch(() => toast.error('Could not export custom applications.'))}>
+                    Export {format.toUpperCase()}
+                  </Button>)}
+                </div>
+              </div>
+              {!customSprayRecords.length && <p>No custom spray records in this crop season.</p>}
+              {customSprayRecords.map(r => <article className="grid gap-2 break-words border-t pt-3 sm:grid-cols-3" key={r.id}>
+                <div><strong>{r.fieldName}</strong><p className="text-sm">{formatIsoDate(r.date)} {r.applicationTime}</p></div>
+                <div>{r.applicator}<p className="text-sm text-muted-foreground">{r.recipe}</p></div>
+                <div className="text-sm">{r.windDirection} {r.windSpeed != null && r.windSpeed + ' mph'} {r.temperature != null && r.temperature + ' °F'}<p>{r.notes}</p></div>
+              </article>)}
+            </section>)}
+        </TabsContent>
         <TabsContent value="spray-audit" className="mt-0">
           {paidReportNode(
             'spray-audit',
@@ -883,6 +929,7 @@ export default function Reports() {
         <TabsContent value="work-requests" className="mt-0">
           <WorkRequestsTab />
         </TabsContent>
+        </>}
         </Tabs>
       </main>
 

@@ -6,7 +6,7 @@ export const RESTORE_RESURRECT_WARNING =
 
 /** Shown when the file is the automatic pre-rollover snapshot. */
 export const PRE_SEASON_RESET_WARNING =
-  'This pre-season snapshot undoes the season rollover. Everything entered since then gets rolled back: records added after the snapshot are removed, records deleted after it come back, and newer edits are replaced. If you leave the season checkbox on, the active season returns to the snapshot year.';
+  'This pre-season snapshot undoes the season rollover. Crop records added since the snapshot are removed, deleted crop records return and newer edits are replaced. Cattle, equipment and county assignments stay as they are. If you leave the season checkbox on, the active season returns to the snapshot year.';
 
 export const RESTORE_ROLE_DENIED =
   'Only the farm owner or an admin can restore a backup.';
@@ -52,13 +52,6 @@ export const BACKUP_KEY_TO_TABLE = {
   fsaTracts: 'fsa_tract_imports',
   cluAssignments: 'field_clu_assignments',
   workRequests: 'work_requests',
-  equipment: 'equipment',
-  maintenanceSchedules: 'maintenance_schedules',
-  maintenanceLogs: 'maintenance_logs',
-  cattleGroups: 'cattle_groups',
-  cattleMoves: 'cattle_moves',
-  cattleEvents: 'cattle_events',
-  cattleTreatments: 'cattle_treatments',
 } as const;
 
 export type BackupTableName = (typeof BACKUP_KEY_TO_TABLE)[keyof typeof BACKUP_KEY_TO_TABLE];

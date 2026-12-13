@@ -125,9 +125,10 @@ export default function AddGrainModal({ bin, open, onClose }: AddGrainModalProps
                     ? 'This change would exceed bin capacity.'
                     : null;
 
+    const invalidMoisture = moisture.trim() !== '' && (parsedMoisture == null || parsedMoisture < 0 || parsedMoisture > 100);
     const sharedNumbersValid = parsedBushels != null
         && parsedBushels > 0
-        && parsedMoisture != null
+        && parsedMoisture != null && parsedMoisture >= 0 && parsedMoisture <= 100
         && Number.isFinite(localDateTimeMs(date, time));
 
     const harvestValid = sharedNumbersValid
@@ -324,12 +325,15 @@ export default function AddGrainModal({ bin, open, onClose }: AddGrainModalProps
                                 <Label htmlFor="addMoisture" className="text-muted-foreground font-mono text-xs font-bold">MOISTURE % *</Label>
                                     <Input
                                         id="addMoisture"
+                                        aria-invalid={invalidMoisture}
+                                        aria-describedby={invalidMoisture ? 'moisture-error' : undefined}
                                         name="addMoisture"
                                         inputMode="decimal"
                                         value={moisture}
                                         onChange={e => setMoisture(e.target.value)}
                                     className="mt-1 bg-muted border-border font-mono"
                                 />
+                                {invalidMoisture && <p id="moisture-error" role="alert" className="mt-1 text-xs text-destructive">Enter 0 to 100%.</p>}
                             </div>
                             <div>
                                 <Label htmlFor="addDate" className="text-muted-foreground font-mono text-xs font-bold flex items-center gap-1.5">

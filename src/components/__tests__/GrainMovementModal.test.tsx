@@ -91,3 +91,10 @@ describe('unlinked grain projections and locale input', () => {
     expect(state.warning).not.toHaveBeenCalled();
   });
 });
+
+it('preserves an unrecorded moisture value when editing a sale', async () => {
+  render(<GrainMovementModal open onClose={vi.fn()} initialData={{ ...movement, harvestRecordId: undefined, type: 'out', moisturePercent: null }} />);
+  fireEvent.change(screen.getByLabelText(/bushels/i), { target: { value: '120' } });
+  fireEvent.click(screen.getByRole('button', { name: /update movement/i }));
+  await waitFor(() => expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ moisturePercent: null, bushels: 120 })));
+});

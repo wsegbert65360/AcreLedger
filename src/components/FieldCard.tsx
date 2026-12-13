@@ -53,7 +53,7 @@ export default function FieldCard({ field }: FieldCardProps) {
       data-crop={cropStyles?.key}
       aria-label={summary?.crop ? `Open ${field.name} details, ${summary.crop}` : `Open ${field.name} details`}
       className={cn(
-        'group relative flex min-h-[72px] cursor-pointer items-center justify-between rounded-2xl border bg-card/90 p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        'group relative flex min-w-0 min-h-[72px] gap-2 max-[380px]:flex-col max-[380px]:items-stretch cursor-pointer items-center justify-between rounded-2xl border bg-card/90 p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
         cropStyles ? cropStyles.card : 'border-border/70 hover:border-primary/25',
       )}
     >
@@ -69,7 +69,7 @@ export default function FieldCard({ field }: FieldCardProps) {
         <div className="min-w-0 flex-1">
           <h3 className="line-clamp-2 font-bold leading-tight text-foreground">{field.name}</h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border leading-none whitespace-nowrap ${statusPillClass}`}>
+            <span className={`max-w-full truncate px-2 py-0.5 text-xs font-semibold rounded-full border leading-none whitespace-nowrap ${statusPillClass}`}>
               {statusLabel}
             </span>
             <span className="font-mono text-xs font-medium text-muted-foreground">
@@ -79,7 +79,7 @@ export default function FieldCard({ field }: FieldCardProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 self-center">
+      <div className="flex shrink-0 items-center gap-1 self-center max-[380px]:self-start max-[380px]:pl-14 empty:hidden">
         {summary?.planted && (
           <div
             className={`h-8 w-8 flex items-center justify-center ${ACTIVITY_TEXT_COLORS.plant} opacity-80`}

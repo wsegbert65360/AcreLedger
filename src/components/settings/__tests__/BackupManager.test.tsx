@@ -105,3 +105,18 @@ describe('BackupManager load gates', () => {
     await waitFor(() => expect(exportDataAsJson).toHaveBeenCalled());
   });
 });
+
+it('keeps treatments in the file and marks county failures as incomplete', async () => {
+  exportDataAsJson.mockClear();
+  const treatment = {
+    id: 'a', groupId: 'b', farm_id: 'farm-1', treatedOn: '2026-12-01', product: 'Test',
+    kind: 'other', headTreated: 1, dose: 1, doseUnit: 'mL', doseBasis: 'per_head',
+    route: 'oral', withdrawalDays: 0, createdAt: '2026-12-01', updatedAt: '2026-12-01',
+  };
+  Object.assign(farm.current, { runsCattle: true, cattleTreatments: [treatment], countyLoadFailed: true });
+  render(<BackupManager />);
+  expect(screen.getByText(/may omit manual splits/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Download Backup JSON/i }));
+  await waitFor(() => expect(exportDataAsJson).toHaveBeenCalled());
+  expect(exportDataAsJson.mock.calls[0][0]).toMatchObject({ source: 'cache', cattleTreatments: [treatment] });
+});

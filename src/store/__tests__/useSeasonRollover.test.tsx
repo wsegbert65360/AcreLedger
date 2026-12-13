@@ -315,6 +315,19 @@ describe('restore from backup gates', () => {
     expect(supabaseMock.fns.rpc).not.toHaveBeenCalled();
   });
 
+  it('strips independent tables from legacy rollback files and their rollback lists', async () => {
+    const { result } = renderHook(() => useSeasonManagement(makeArgs()));
+    const legacy = { ...restoreBackup, equipment: [], countyAssignments: [], cattleGroups: [], cattleTreatments: [] };
+    expect(await result.current.restoreFromBackup(legacy, {
+      preSeasonReset: true, rollbackTables: ['equipment', 'cattle_groups', 'county_assignments', 'spray_records'],
+    })).toBe(true);
+    const payload = supabaseMock.fns.rpc.mock.calls[0][1].p_payload;
+    expect(payload._rollback_tables).toEqual(['spray_records']);
+    for (const table of ['equipment', 'maintenance_logs', 'county_assignments', 'cattle_groups', 'cattle_treatments']) {
+      expect(payload).not.toHaveProperty(table);
+    }
+  });
+
   it('does not switch active season unless the user confirms', async () => {
     const args = makeArgs({ activeSeason: 2025 });
     const { result } = renderHook(() => useSeasonManagement(args));

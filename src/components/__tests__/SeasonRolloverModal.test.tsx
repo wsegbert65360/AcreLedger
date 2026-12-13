@@ -109,7 +109,7 @@ describe('SeasonRolloverModal restore confirmation', () => {
       },
     });
     await waitFor(() => expect(screen.getByText(PRE_SEASON_RESET_WARNING)).toBeInTheDocument());
-    expect(screen.getByText(RESTORE_RESURRECT_WARNING)).toBeInTheDocument();
+    expect(screen.queryByText(RESTORE_RESURRECT_WARNING)).not.toBeInTheDocument();
     const seasonBox = screen.getByRole('checkbox');
     expect(seasonBox).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Restore backup' }));

@@ -1,3 +1,4 @@
+import { DeletionProvider } from '@/context/DeletionProvider';
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation, useNavigate, Navigate } from "react-router-dom";
 
@@ -446,7 +447,7 @@ const App = () => (
               <QuickAddProvider>
                 <AskAcreLedgerProvider>
                   <Sonner />
-                  <AppContent />
+                  <DeletionProvider><AppContent /></DeletionProvider>
                 </AskAcreLedgerProvider>
               </QuickAddProvider>
             </FarmProvider>

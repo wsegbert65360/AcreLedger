@@ -69,6 +69,7 @@ export function generateSprayPDF(
   farmName: string | null,
   options: ExportOptions = {}
 ) {
+  if (records.length === 0) return;
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

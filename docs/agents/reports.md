@@ -11,6 +11,8 @@ Moved from AGENTS.md. This file is the agent rule. Architecture detail stays in 
 
 ## Landlord Summary
 
+- Custom spray exports are separate from spray audits. Calendar Year groups cattle records, equipment work and county history from January through December independently of the active crop season.
+
 Canonical detail: [BLUEPRINT → Landlord Summary Report](../../BLUEPRINT.md#landlord-summary-report).
 
 - Reports > Landlord offers Landlord Summary and Farm Owner Summary. The per-landlord mode uses field-level `Field.landlordName`, not the legacy `HarvestRecord.landlordName`; only landlords with at least one non-deleted field are selectable.

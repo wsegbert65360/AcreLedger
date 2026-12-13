@@ -4,12 +4,13 @@ import { getCentroid, hasValidGeometry } from '@/lib/geoHelpers';
 import { supabase } from '@/lib/supabase';
 
 export type RainfallResult = {
-  '24h': number;
-  '72h': number;
-  '168h': number;
-  '7d': number; // Alias for 168h, always provided by the service
+  '24h': number | null;
+  '72h': number | null;
+  '168h': number | null;
+  '7d': number | null; // Alias for 168h, always provided by the service
   sincePlanting: number | null;
   sinceLastSpray: number | null;
+  dailyReadingDate?: string | null;
   periodEndUtc: string;
   dataWarning?: string;
 };

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toLocalIsoDate } from '@/utils/dates';
+import { usePendingDeletes } from '@/context/useDeletions';
 import { useFarm } from '@/store/farmStore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,6 +39,7 @@ export default function BackupManager() {
   const {
     fields,
     bins,
+    pendingSyncCount, failedSyncCount,
     plantRecords,
     sprayRecords,
     harvestRecords,
@@ -59,6 +61,8 @@ export default function BackupManager() {
     cattleGroups,
     cattleMoves,
     cattleEvents,
+    cattleTreatments,
+    countyLoadFailed,
     runsCattle,
     activeSeason,
     initialFetchComplete,
@@ -73,6 +77,9 @@ export default function BackupManager() {
   const [backingUp, setBackingUp] = useState(false);
   const [lastBackup, setLastBackup] = useState<Date | null>(loadLastBackup);
 
+  const activeCounties = (countyAssignments ?? []).filter(row => !row.deletedAt);
+  const cattleCount = (cattleGroups?.length ?? 0) + (cattleMoves?.length ?? 0)
+    + (cattleEvents?.length ?? 0) + (cattleTreatments?.length ?? 0);
   const recordCount =
     (fields?.length ?? 0) +
     (bins?.length ?? 0) +
@@ -93,20 +100,19 @@ export default function BackupManager() {
     (equipment?.length ?? 0) +
     (maintenanceSchedules?.length ?? 0) +
     (maintenanceLogs?.length ?? 0) +
-    (runsCattle
-      ? (cattleGroups?.length ?? 0) + (cattleMoves?.length ?? 0) + (cattleEvents?.length ?? 0)
-      : 0);
+    activeCounties.length + cattleCount;
 
   const hasData = recordCount > 0;
   const backupIsStale = lastBackup
     ? Date.now() - lastBackup.getTime() > 7 * 86_400_000
     : false;
 
-  const backupBlocked = !initialFetchComplete;
+  const deleting = usePendingDeletes();
+  const backupBlocked = !initialFetchComplete || deleting;
   const restoreAllowed = canRestoreFarmBackup(farmRole);
   // An unreadable offline queue may hold changes the cloud snapshot lacks.
-  const backupWarned = fetchError || equipmentLoadFailed || cattleLoadFailed || syncQueueReadFailed;
-  const backupSource: 'cloud' | 'cache' = (!initialFetchComplete || fetchError || equipmentLoadFailed || cattleLoadFailed || syncQueueReadFailed)
+  const backupWarned = pendingSyncCount > 0 || failedSyncCount > 0 || fetchError || equipmentLoadFailed || cattleLoadFailed || countyLoadFailed || syncQueueReadFailed;
+  const backupSource: 'cloud' | 'cache' = (!initialFetchComplete || backupWarned)
     ? 'cache'
     : (dataLoadSource ?? 'cloud');
 
@@ -143,7 +149,7 @@ export default function BackupManager() {
         fsaTracts,
         cluAssignments,
         // Manual county splits live only here; a re-lookup cannot recreate them.
-        countyAssignments: (countyAssignments ?? []).filter(row => !row.deletedAt),
+        countyAssignments: activeCounties,
         workRequests,
         equipment,
         maintenanceSchedules,
@@ -151,6 +157,7 @@ export default function BackupManager() {
         cattleGroups,
         cattleMoves,
         cattleEvents,
+        cattleTreatments,
         activeSeason,
         backupDate: new Date().toISOString(),
         source: backupSource,
@@ -207,6 +214,9 @@ export default function BackupManager() {
               <span>Spray Records</span><span className="text-foreground">{sprayRecords?.length ?? 0}</span>
             </div>
             <div className="flex justify-between">
+              <span>Custom Spray Records</span><span>{customSprayRecords?.length ?? 0}</span>
+            </div>
+            <div className="flex justify-between">
               <span>Harvest Records</span><span className="text-foreground">{harvestRecords?.length ?? 0}</span>
             </div>
             <div className="flex justify-between">
@@ -248,7 +258,13 @@ export default function BackupManager() {
             <div className="flex justify-between">
               <span>Service & Repairs</span><span className="text-foreground">{maintenanceLogs?.length ?? 0}</span>
             </div>
-            {runsCattle && <>
+            <div className="flex justify-between">
+              <span>County assignments</span><span>{activeCounties.length}</span>
+            </div>
+            {(runsCattle || cattleCount > 0) && <>
+              <div className="flex justify-between">
+                <span>Cattle treatments</span><span>{cattleTreatments?.length ?? 0}</span>
+              </div>
               <div className="flex justify-between">
                 <span>Cattle Groups</span><span className="text-foreground">{cattleGroups?.length ?? 0}</span>
               </div>
@@ -269,6 +285,10 @@ export default function BackupManager() {
           </div>
         )}
 
+        {runsCattle === false && (
+          <p className="text-xs text-muted-foreground">Cattle tracking is off. Turn it on and sync before backing up if you have cattle records to include.</p>
+        )}
+
         {/* Last backup + staleness warning */}
         <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
           <div className="flex items-center gap-1.5">
@@ -285,8 +305,10 @@ export default function BackupManager() {
 
         {(backupBlocked || backupWarned) && (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-700 dark:text-amber-400">
-            {backupBlocked
+            {deleting ? 'Wait for pending deletions to finish or tap Undo.' : backupBlocked
               ? 'Wait for farm records to finish loading before backing up.'
+              : countyLoadFailed
+                ? 'County assignments did not fully load. A backup may omit manual splits.'
               : equipmentLoadFailed
                 ? 'Equipment records did not load. A backup now may omit current equipment.'
                 : cattleLoadFailed

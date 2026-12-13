@@ -25,7 +25,7 @@ import { toast } from 'sonner';
 import { ZodError } from 'zod';
 import { exportDataAsJson } from '@/utils/backup';
 import { backupSchema } from '@/lib/backupSchema';
-import { canRestoreFarmBackup, RESTORE_ROLE_DENIED } from '@/lib/backupRestorePolicy';
+import { preSeasonRollbackTables, canRestoreFarmBackup, RESTORE_ROLE_DENIED } from '@/lib/backupRestorePolicy';
 import {
   clearPreSeasonSnapshot,
   isPreSeasonSnapshotId,
@@ -222,8 +222,7 @@ export function useSeasonManagement(args: UseSeasonManagementArgs) {
     hayHarvestRecords, customSprayRecords, fertilizerApplications, grainMovements,
     savedSeeds, fertilizerRecipes, sprayRecipes, tillageRecords,
     fsaTracts, cluAssignments, workRequests,
-    equipment, maintenanceSchedules, maintenanceLogs,
-    cattleGroups, cattleMoves, cattleEvents, cattleTreatments, activeSeason, viewingSeason,
+    activeSeason, viewingSeason,
     setActiveSeason, setViewingSeason, setLoading,
     setFields, setBins, setPlantRecords, setSprayRecords,
     setHarvestRecords, setHayHarvestRecords, setCustomSprayRecords, setFertilizerApplications,
@@ -309,8 +308,7 @@ export function useSeasonManagement(args: UseSeasonManagementArgs) {
         fields, bins, plantRecords, sprayRecords, harvestRecords,
         hayHarvestRecords, customSprayRecords, fertilizerApplications, tillageRecords, grainMovements,
         savedSeeds, fertilizerRecipes, sprayRecipes, fsaTracts, cluAssignments, workRequests,
-        equipment, maintenanceSchedules, maintenanceLogs,
-        cattleGroups, cattleMoves, cattleEvents, cattleTreatments, activeSeason,
+        activeSeason,
         rolloverDate: new Date().toISOString(),
       };
       const validatedBackup = backupSchema.parse(backupData);
@@ -374,8 +372,7 @@ export function useSeasonManagement(args: UseSeasonManagementArgs) {
     session, fields, bins, plantRecords, sprayRecords, harvestRecords,
     hayHarvestRecords, customSprayRecords, fertilizerApplications, tillageRecords, grainMovements,
     savedSeeds, fertilizerRecipes, sprayRecipes, fsaTracts, cluAssignments, workRequests,
-    equipment, maintenanceSchedules, maintenanceLogs,
-    cattleGroups, cattleMoves, cattleEvents, cattleTreatments, activeSeason, viewingSeason,
+    activeSeason, viewingSeason,
     isOnline, farm_id, initialFetchComplete, fetchError, hasUnsyncedWork,
     setActiveSeason, setViewingSeason, setLoading, refreshActiveSeason,
   ]);
@@ -489,22 +486,24 @@ export function useSeasonManagement(args: UseSeasonManagementArgs) {
         spray_recipes: recipesToDb,
         fsa_tract_imports: tractsToDb,
         field_clu_assignments: assignmentsToDb,
-        county_assignments: countiesToDb,
         work_requests: workRequestsToDb,
-        equipment: equipmentToDb,
-        maintenance_schedules: schedulesToDb,
-        maintenance_logs: logsToDb,
-        cattle_groups: cattleGroupsToDb,
-        cattle_moves: cattleMovesToDb,
-        cattle_events: cattleEventsToDb,
-        cattle_treatments: cattleTreatmentsToDb,
+        ...(options?.preSeasonReset ? {} : {
+          county_assignments: countiesToDb,
+          equipment: equipmentToDb,
+          maintenance_schedules: schedulesToDb,
+          maintenance_logs: logsToDb,
+          cattle_groups: cattleGroupsToDb,
+          cattle_moves: cattleMovesToDb,
+          cattle_events: cattleEventsToDb,
+          cattle_treatments: cattleTreatmentsToDb,
+        }),
       };
       if (switchActiveSeason) {
         payload._expected_active_season = activeSeason;
       }
       if (options?.preSeasonReset) {
         payload._pre_season_reset = true;
-        payload._rollback_tables = options.rollbackTables ?? [];
+        payload._rollback_tables = preSeasonRollbackTables(rawData).filter(table => options.rollbackTables?.includes(table));
       }
 
       const { data: restoreResult, error } = await supabase.rpc('restore_farm_backup', {

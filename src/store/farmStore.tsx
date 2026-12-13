@@ -77,6 +77,7 @@ interface FarmState {
   equipmentLoadFailed: boolean;
   /** True when one or more enabled cattle queries failed and cached cattle was kept. */
   cattleLoadFailed: boolean;
+  countyLoadFailed: boolean;
   /** Whether the records currently shown came from the last successful cloud fetch or local cache. */
   dataLoadSource: 'cloud' | 'cache';
   /** ISO timestamp of the last cache hydrate or cloud fetch that populated records. */
@@ -370,6 +371,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   // Online: set when fetchData resolves. Offline: set when cache hydration resolves.
   const [initialFetchComplete, setInitialFetchComplete] = useState(false);
   const [equipmentLoadFailed, setEquipmentLoadFailed] = useState(false);
+  const [countyLoadFailed, setCountyLoadFailed] = useState(false);
   const [cattleLoadFailed, setCattleLoadFailed] = useState(false);
   const [dataLoadSource, setDataLoadSource] = useState<'cloud' | 'cache'>('cache');
   const [dataLoadedAt, setDataLoadedAt] = useState<string | null>(null);
@@ -487,6 +489,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setInitialFetchComplete(false);
     setEquipmentLoadFailed(false);
     setCattleLoadFailed(false);
+    setCountyLoadFailed(false);
     setDataLoadSource('cache');
     setDataLoadedAt(null);
     setStateOwnerKey(null);
@@ -809,6 +812,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         });
       }
       setEquipmentLoadFailed(!equipmentLoaded);
+      setCountyLoadFailed(Boolean(countyPages.error));
 
       const cattleFailures = shouldFetchCattle
         ? (cattlePages ?? []).map(pages => pages.error).filter(Boolean)
@@ -1133,8 +1137,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     isOnline,
     initialFetchComplete,
     fetchError,
-    pendingSyncCount,
-    syncQueueReadFailed,
+    pendingSyncCount: pendingSyncCount + failedSyncCount,
+    syncQueueReadFailed: syncQueueReadFailed || syncQueueLocked,
     farmRole,
   });
 
@@ -1341,7 +1345,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   return (
     <FarmContext.Provider value={{
       deletionStatus: auth.deletionStatus,
-      session, isOnline, pendingSyncCount, failedSyncCount, syncQueueLocked, syncQueueReadFailed, lastSync, retryFailedSyncChanges, getFailedSyncChanges, discardFailedSyncChanges, loading: loading || signingOut, initialFetchComplete, fetchError, equipmentLoadFailed, cattleLoadFailed, dataLoadSource, dataLoadedAt,
+      session, isOnline, pendingSyncCount, failedSyncCount, syncQueueLocked, syncQueueReadFailed, lastSync, retryFailedSyncChanges, getFailedSyncChanges, discardFailedSyncChanges, loading: loading || signingOut, initialFetchComplete, fetchError, equipmentLoadFailed, cattleLoadFailed, countyLoadFailed, dataLoadSource, dataLoadedAt,
       fields: sortedFields,
       bins: filteredBins,
       plantRecords, sprayRecords, harvestRecords, hayHarvestRecords, customSprayRecords,

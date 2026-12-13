@@ -1,3 +1,4 @@
+import { DeletionProvider } from '@/context/DeletionProvider';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +33,7 @@ vi.mock('@/store/farmStore', () => ({
 
 describe('FieldManager acreage display', () => {
   it('shows FSA crop acreage and identifies a different boundary acreage', () => {
-    render(<FieldManager />);
+    render(<DeletionProvider><FieldManager /></DeletionProvider>);
 
     expect(screen.getByText(/32 ac FSA crop/)).toBeInTheDocument();
     expect(screen.getByText('Boundary: 40 ac')).toBeInTheDocument();

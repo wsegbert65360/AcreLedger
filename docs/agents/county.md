@@ -22,6 +22,8 @@ The county where land physically lies, from its boundary geometry. It is not the
 
 ## Data
 
+- The database records county assignment changes in `county_assignment_history`. Existing assignments provide a baseline only. Calendar Year reads this history by farm and year. Settings backups carry current assignments only.
+
 - `county_boundaries` (global, read-only to clients): Census TIGER/Line counties with FIPS, name, state, dataset source and version. Loaded by `scripts/county/build-county-boundaries.mjs`, which writes SQL and never connects to a database. Clients read the current version through `get_county_boundaries(bbox)`.
 - `county_assignments` (farm-owned, soft-delete): one row per subject (`field` or `clu`) per county, plus one `unresolved` marker when geometry is missing or unusable. Live rows are unique per `(farm_id, subject_type, subject_key, county_fips)`. CLU keys are `tractKey:cluNumber` and are always scoped by `farm_id`.
 - Mapped acres (`mapped_acres`, geodesic) are kept apart from recorded acres (the field or CLU acreage). `manual_acres` exists only on manual rows. Each row records `method` (`geometry`, `centroid`, `manual`, `unresolved`), `review_status` (`ok`, `needs_review`, `reviewed`), `geometry_hash`, dataset source/version and `calculated_at`.

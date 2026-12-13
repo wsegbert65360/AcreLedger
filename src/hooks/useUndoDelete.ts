@@ -86,12 +86,13 @@ export function useUndoDelete<TContext = unknown>({ onCommit, onError, farm_id }
 
       const timer = setTimeout(() => {
         pendingCommitsRef.current.delete(key);
+        if (toastId != null) toast.dismiss?.(toastId);
         queueCommit(ids, context, farm_id);
       }, UNDO_DELAY_MS);
 
       pendingCommitsRef.current.set(key, { timer, ids, context, farmId: farm_id });
 
-      toast(displayName, {
+      const toastId = toast(displayName, {
         description:
           ids.length === 1
             ? 'Deleting in 10 seconds. Tap Undo to keep this record.'

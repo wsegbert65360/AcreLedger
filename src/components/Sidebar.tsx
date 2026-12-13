@@ -16,7 +16,7 @@ export default function Sidebar() {
   const { openAsk } = useAskAcreLedger();
 
   return (
-    <nav aria-label="Primary" className="fixed left-0 top-0 bottom-0 w-60 z-30 bg-sidebar border-r border-sidebar-border flex-col hidden lg:flex print:hidden">
+    <nav aria-label="Primary" className="fixed left-0 top-0 bottom-0 w-60 z-30 bg-sidebar border-r border-sidebar-border flex-col overflow-y-auto hidden lg:flex print:hidden">
       <div className="px-5 py-4 border-b border-sidebar-border">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -24,7 +24,7 @@ export default function Sidebar() {
           </div>
           <div>
             <h1 className="text-sm font-bold text-sidebar-primary tracking-wide">AcreLedger</h1>
-            <p className="text-xs text-sidebar-foreground/50">Farm Management</p>
+            <p className="text-xs text-sidebar-foreground/75">Farm Management</p>
           </div>
         </div>
       </div>
@@ -36,7 +36,7 @@ export default function Sidebar() {
             native.haptic.light();
             openQuickAdd();
           }}
-          className="quick-add-trigger w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-bold shadow-md active:scale-95 transition-transform"
+          className="quick-add-trigger min-h-11 w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-bold shadow-md active:scale-95 transition-transform"
         >
           <Plus size={16} strokeWidth={2.5} />
           <span>Quick Add Record</span>
@@ -63,7 +63,7 @@ export default function Sidebar() {
                 to={path}
                 data-coachmark={path === '/activity' ? 'coachmark-activity-tab' : path === '/reports' ? 'coachmark-reports-tab' : undefined}
                 aria-current={active ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium ${
+                className={`w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium ${
                   active
                     ? 'bg-sidebar-accent text-sidebar-primary border-l-2 border-sidebar-primary'
                     : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
@@ -79,11 +79,11 @@ export default function Sidebar() {
 
       <div className="px-5 py-3 border-t border-sidebar-border space-y-3">
         <div className="flex items-center gap-2">
-          <CalendarDays size={14} className="text-sidebar-foreground/50" />
-          <span className="text-xs font-semibold text-sidebar-foreground/50">Season</span>
+          <CalendarDays size={14} className="text-sidebar-foreground/75" />
+          <span className="text-xs font-semibold text-sidebar-foreground/75">Crop season</span>
         </div>
         <SeasonSelect variant="sidebar" />
-        <p className="text-xs font-mono text-sidebar-foreground/40">v{__APP_VERSION__}</p>
+        <p className="text-xs font-mono text-sidebar-foreground/70">v{__APP_VERSION__}</p>
       </div>
     </nav>
   );

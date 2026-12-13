@@ -4,7 +4,7 @@ import { useFarm } from '@/store/farmStore';
 import { AlertTriangle, ChevronRight, ClipboardList, FileDown, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCanScrollFurtherRight } from '@/hooks/useCanScrollFurtherRight';
-import { useUndoDelete } from '@/hooks/useUndoDelete';
+import { useDeletions } from '@/context/useDeletions';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import { useQuickAdd } from '@/context/QuickAddContext';
 import { native } from '@/lib/native';
@@ -13,6 +13,7 @@ import {
   ACTIVITY_TEXT_COLORS,
 } from '@/lib/activityIcons';
 import { withAuthorizedReportExport } from '@/lib/authorizeReportExport';
+import { exportCustomSpray } from '@/lib/customSprayReport';
 import { generateSprayPDF } from '@/lib/sprayExport';
 import { supabase } from '@/lib/supabase';
 import { useAppPreferences } from '@/store/useAppPreferences';
@@ -87,15 +88,7 @@ export default function Activity() {
     tillageRecords,
     grainMovements,
     bins,
-    deletePlantRecords,
-    deleteSprayRecords,
-    deleteHarvestRecords,
-    deleteHayHarvestRecords,
-    deleteCustomSprayRecords,
-    deleteFertilizerApplications,
-    deleteTillageRecords,
     viewingSeason,
-    deleteGrainMovements,
     farmName,
     farm_id,
     session
@@ -170,39 +163,7 @@ export default function Activity() {
     grainMovements,
   ]);
 
-  const { pending: pendingDeletes, requestDelete } = useUndoDelete<ActivityRecord[]>({
-    farm_id,
-    onCommit: async (_ids, toDelete, requestedFarmId) => {
-      if (!farm_id || requestedFarmId !== farm_id) return false;
-      const byType = toDelete.reduce((acc, r) => {
-        acc[r.type] = acc[r.type] || [];
-        acc[r.type].push(r.data.id);
-        return acc;
-      }, {} as Record<string, string[]>);
-
-      const harvestIds = new Set(byType.harvest ?? []);
-      byType.grain = toDelete
-        .filter((r): r is Extract<ActivityRecord, { type: 'grain' }> => r.type === 'grain')
-        .filter(r => !r.data.harvestRecordId || !harvestIds.has(r.data.harvestRecordId))
-        .map(r => r.data.id);
-      // The harvest cascade owns its linked movements; never race their versioned delete.
-      if (byType.harvest && !await deleteHarvestRecords(byType.harvest)) return false;
-      const results = await Promise.all([
-        byType.plant ? deletePlantRecords(byType.plant) : Promise.resolve(true),
-        byType.spray ? deleteSprayRecords(byType.spray) : Promise.resolve(true),
-        byType.hay ? deleteHayHarvestRecords(byType.hay) : Promise.resolve(true),
-        byType.customSpray ? deleteCustomSprayRecords(byType.customSpray) : Promise.resolve(true),
-        byType.fertilizer ? deleteFertilizerApplications(byType.fertilizer) : Promise.resolve(true),
-        byType.tillage ? deleteTillageRecords(byType.tillage) : Promise.resolve(true),
-        byType.grain?.length ? deleteGrainMovements(byType.grain) : Promise.resolve(true),
-      ]);
-
-      if (results.some(r => !r)) {
-        throw new Error('One or more deletions failed');
-      }
-    },
-    onError: () => toast.error('Failed to delete records. They remain visible.'),
-  });
+  const { activity: { pending: pendingDeletes, requestDelete } } = useDeletions();
 
   const getEditField = (fieldId: string) =>
     fields.find(f => f.id === fieldId && !f.deleted_at) ?? null;
@@ -309,6 +270,16 @@ export default function Activity() {
     return fullUnifiedRecords.filter(r => !(r.type === 'grain' && mirrored.has(r.data.id)));
   }, [fullUnifiedRecords, filteredHarvest, filteredGrain, pendingDeletes]);
 
+  const eligible = (row: { id: string }) => !pendingDeletes.has(row.id) && (!selected.size || selected.has(row.id));
+  const auditRows = (reviewQueueOnly ? reviewQueueSprays : filteredSpray).filter(eligible);
+  const customRows = reviewQueueOnly ? [] : filteredCustomSpray.filter(eligible);
+  const exportSprays = (custom: boolean) => {
+    void withAuthorizedReportExport(supabase, farm_id, custom ? 'custom-spray' : 'spray-audit', () => {
+      if (custom) return exportCustomSpray(customRows, farmName, viewingSeason, 'pdf');
+      generateSprayPDF(auditRows, farmName, { fields, cluAssignments, profile: complianceProfile });
+    }).catch(() => toast.error('Could not export the spray report. Please try again.'));
+  };
+
   const handleDeleteRequest = () => {
     const ids = Array.from(selected);
     if (ids.length === 0) return;
@@ -339,10 +310,10 @@ export default function Activity() {
 
   return (
     <div className="min-h-screen bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
-      <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border pb-0">
-        <div className="mx-auto flex min-w-0 max-w-lg flex-col gap-3 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:max-w-5xl lg:px-8">
-          <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+      <header className="sticky [@media(max-height:480px)]:static top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border pb-0">
+        <div className="mx-auto flex min-w-0 max-w-lg flex-row flex-wrap items-center justify-between gap-2 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:max-w-3xl lg:max-w-6xl lg:px-8">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
               <ClipboardList size={20} className="text-primary" />
             </div>
             <div className="min-w-0">
@@ -354,28 +325,10 @@ export default function Activity() {
             </div>
           </div>
 
-          <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <div className="shrink-0"><SyncStatusIndicator /></div>
 
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {tab === 'spray' && (
-                <button
-                  onClick={() => {
-                    void withAuthorizedReportExport(supabase, farm_id, 'spray-audit', () => {
-                      const toExport = selected.size > 0
-                        ? filteredSpray.filter(r => selected.has(r.id))
-                        : filteredSpray;
-                      generateSprayPDF(toExport, farmName, { fields, cluAssignments, profile: complianceProfile });
-                    });
-                  }}
-                  className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg bg-spray/10 p-2.5 text-xs font-bold text-spray transition-colors hover:bg-spray/20"
-                  title="Export Universal Spray Log PDF"
-                >
-                  <FileDown size={16} />
-                  <span className="hidden sm:inline">EXPORT LOG</span>
-                  <span className="inline sm:hidden">EXPORT</span>
-                </button>
-              )}
               {(tab === 'plant' || tab === 'harvest') && (
                 // One export path: the Reports tab builds the full-season FSA-578
                 // (county, operator, no search filter, no rows in the undo window)
@@ -434,11 +387,11 @@ export default function Activity() {
         </div>
 
       </header>
-      <main className="max-w-lg mx-auto px-4 py-4 space-y-4 lg:max-w-5xl lg:px-8">
+      <main className="max-w-lg mx-auto px-4 py-4 space-y-4 sm:max-w-3xl lg:max-w-6xl lg:px-8">
         {/* Tabs — grouped pills */}
-        <div className="relative -mx-4 min-w-0 space-y-1.5 border-y border-border bg-card/50 py-2 px-4">
+        <div className="relative -mx-4 min-w-0 space-y-1.5 border-y border-border bg-card/50 py-2 px-4 sm:mx-0 sm:rounded-2xl sm:border">
           <div className="relative min-w-0">
-          <div ref={activityTypesRef} role="group" aria-label="Activity types" className="flex min-w-0 gap-1.5 overflow-x-auto no-scrollbar pr-8">
+          <div ref={activityTypesRef} role="group" aria-label="Activity types" className="flex min-w-0 gap-1.5 overflow-x-auto no-scrollbar pr-8 xl:flex-wrap xl:pr-0">
             {TAB_GROUPS.map(group => (
               <div key={group.group} className="flex items-center gap-1 flex-shrink-0">
                 {group.tabs.map((t) => {
@@ -456,6 +409,7 @@ export default function Activity() {
                   return (
                     <button
                       key={t.key}
+                      aria-pressed={isActive}
                       onClick={() => {
                         if (isActive) setTab('all');
                         else setTab(t.key);
@@ -506,7 +460,7 @@ export default function Activity() {
               id="activitySearch"
               name="activitySearch"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setSelected(new Set()); }}
               placeholder="Search records..."
               aria-label="Search records"
               className="min-w-0 w-full px-4 py-3 bg-card border border-border rounded-lg text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-1 focus:ring-primary"
@@ -542,6 +496,19 @@ export default function Activity() {
           </button>
         </div>
 
+        {tab === 'spray' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => exportSprays(false)} disabled={!auditRows.length}
+              className="flex min-h-11 items-center gap-2 rounded-lg bg-spray/10 px-3 text-xs font-bold text-spray disabled:opacity-50"
+              title="Export Universal Spray Log PDF">
+              <FileDown size={16} /> Audit PDF ({auditRows.length})
+            </button>
+            {!reviewQueueOnly && <button type="button" onClick={() => exportSprays(true)} disabled={!customRows.length}
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-bold disabled:opacity-50">
+              <FileDown size={16} /> Custom PDF ({customRows.length})
+            </button>}
+          </div>
+        )}
         {/* Bulk delete */}
         {selected.size > 0 && (
           <button

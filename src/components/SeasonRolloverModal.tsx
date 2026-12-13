@@ -20,6 +20,7 @@ import { native } from '@/lib/native';
 import { assertSupportedBackupVersion, normalizeBackupForRestore } from '@/lib/backupCompatibility';
 import { backupCollectionCounts, backupSchema, type BackupData } from '@/lib/backupSchema';
 import {
+  BACKUP_KEY_TO_TABLE,
   canRestoreFarmBackup,
   isPreSeasonResetBackup,
   PRE_SEASON_RESET_WARNING,
@@ -28,6 +29,7 @@ import {
   RESTORE_ROLE_DENIED,
 } from '@/lib/backupRestorePolicy';
 import { readPreSeasonSnapshot, type PreSeasonSnapshotRef } from '@/lib/preSeasonSnapshot';
+import { usePendingDeletes } from '@/context/useDeletions';
 import { useFarm } from '@/store/farmStore';
 import {
   clearRolloverDismiss,
@@ -39,7 +41,7 @@ import {
 export default function SeasonRolloverModal() {
   const {
     session, activeSeason, rolloverToNewSeason, restoreFromBackup, undoPreSeasonReset, loading,
-    initialFetchComplete, fetchError, pendingSyncCount, farmRole, farm_id,
+    initialFetchComplete, fetchError, pendingSyncCount, failedSyncCount, syncQueueLocked, farmRole, farm_id,
   } = useFarm();
   const [open, setOpen] = useState(false);
   const [serverSnapshot, setServerSnapshot] = useState<PreSeasonSnapshotRef | null>(null);
@@ -110,7 +112,8 @@ export default function SeasonRolloverModal() {
     }
   };
 
-  const restoreBlocked = !initialFetchComplete || fetchError || pendingSyncCount > 0;
+  const deleting = usePendingDeletes();
+  const restoreBlocked = !initialFetchComplete || fetchError || pendingSyncCount > 0 || failedSyncCount > 0 || syncQueueLocked || deleting;
   const restoreAllowed = canRestoreFarmBackup(farmRole);
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,7 +216,7 @@ export default function SeasonRolloverModal() {
   return (
     <>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md bg-card border-amber-500/30">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto max-w-md bg-card border-amber-500/30">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-amber-500">
               <AlertTriangle size={24} />
@@ -246,7 +249,7 @@ export default function SeasonRolloverModal() {
               </h4>
               <ul className="text-xs space-y-2 text-muted-foreground font-mono list-disc pl-4">
                 <li>
-                  <span className="text-foreground">Snapshot download:</span> Saves a JSON backup of your farm before anything changes.
+                  <span className="text-foreground">Snapshot download:</span> Saves crop records only. Use Settings for a full backup including cattle, equipment and county assignments.
                 </li>
                 <li>
                   <span className="text-foreground">Active season update:</span> {targetSeason == null ? 'The active season is already at the latest allowed year.' : `Sets your active season to ${targetSeason} in the cloud and on this device.`}
@@ -335,7 +338,7 @@ export default function SeasonRolloverModal() {
             </Button>
             <Button
               onClick={handleRollover}
-              disabled={busy || targetSeason == null}
+              disabled={busy || restoreBlocked || targetSeason == null}
               className="bg-amber-500 text-amber-950 hover:bg-amber-600 font-bold min-w-[140px] min-h-[44px]"
             >
               {loading ? (
@@ -352,7 +355,7 @@ export default function SeasonRolloverModal() {
       </Dialog>
 
       <AlertDialog open={restoreConfirmOpen} onOpenChange={(next) => { if (!next) handleRestoreCancel(); }}>
-        <AlertDialogContent className="bg-card border-amber-500/30 max-w-sm">
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto bg-card border-amber-500/30 max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-foreground">Restore backup?</AlertDialogTitle>
             <AlertDialogDescription asChild>
@@ -366,7 +369,7 @@ export default function SeasonRolloverModal() {
                 )}
                 {pendingBackup && (
                   <ul className="max-h-40 overflow-y-auto space-y-0.5">
-                    {backupCollectionCounts(pendingBackup).map(({ key, label, count }) => (
+                    {backupCollectionCounts(pendingBackup).filter(({ key }) => !pendingPreSeason || key in BACKUP_KEY_TO_TABLE).map(({ key, label, count }) => (
                       <li key={key} className="flex justify-between gap-3">
                         <span>{label}</span>
                         <span className="text-foreground">{count}</span>
@@ -374,7 +377,7 @@ export default function SeasonRolloverModal() {
                     ))}
                   </ul>
                 )}
-                <p>{RESTORE_RESURRECT_WARNING}</p>
+                {!pendingPreSeason && <p>{RESTORE_RESURRECT_WARNING}</p>}
                 {pendingPreSeason && (
                   <p className="text-amber-700 dark:text-amber-400">{PRE_SEASON_RESET_WARNING}</p>
                 )}
@@ -416,11 +419,11 @@ export default function SeasonRolloverModal() {
       </AlertDialog>
 
       <AlertDialog open={undoConfirmOpen} onOpenChange={setUndoConfirmOpen}>
-        <AlertDialogContent className="bg-card border-amber-500/30 max-w-sm">
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto bg-card border-amber-500/30 max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-foreground">Undo pre-season reset?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground font-mono text-xs">
-              This puts the active season back to {serverSnapshot?.fromSeason ?? 'the previous year'} and rolls the records from that reset back to the snapshot. Records added after the reset are hidden. On a free farm, Pro data is left as it is. Uploading a backup file is a separate Pro restore.
+              This puts the active season back to {serverSnapshot?.fromSeason ?? 'the previous year'} and rolls the records from that reset back to the snapshot. New crop records are hidden. Cattle, equipment and county assignments stay unchanged. On a free farm, Pro data is left as it is. Uploading a backup file is a separate Pro restore.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

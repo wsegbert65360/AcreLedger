@@ -106,7 +106,7 @@ describe('400px overflow guards', () => {
     expect(activity).toMatch(/flex min-w-0 flex-wrap items-center gap-1\.5/);
 
     const reports = src('src/pages/Reports.tsx');
-    expect(reports).toMatch(/relative min-w-0 max-w-full print:hidden/);
-    expect(reports).toMatch(/flex h-auto w-full min-w-0 max-w-full justify-start gap-1 overflow-x-auto/);
+    expect(reports).toMatch(/relative hidden min-w-0 max-w-full lg:block print:hidden/);
+    expect(reports).toMatch(/flex h-auto w-full min-w-0 max-w-full flex-wrap justify-start gap-1/);
   });
 });
