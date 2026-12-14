@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { buildLocationOptions, locationOptionLabel, type LocationOption } from '@/lib/cattle/locations';
+import { buildLocationOptions, fieldHasMapData, locationOptionLabel, type LocationOption } from '@/lib/cattle/locations';
 import { OFF_PASTURE_LABEL } from '@/lib/cattle/ui';
 import { localTodayIso } from '@/lib/equipment';
 import { useFarm } from '@/store/farmStore';
@@ -35,6 +35,11 @@ interface Props {
 
 export default function LocationPicker({ id, value, onChange, confirmed, onConfirmChange, label = 'Location', allowOff = true }: Props) {
   const options = useLocationOptions();
+  const { fields, cluAssignments } = useFarm();
+  const noMapIds = useMemo(() => {
+    const assignments = cluAssignments ?? [];
+    return new Set(fields.filter(field => !fieldHasMapData(field, assignments)).map(field => field.id));
+  }, [fields, cluAssignments]);
   const [showAll, setShowAll] = useState(false);
   const visible = options.filter(option => showAll || option.suggested || option.id === value);
   const selected = options.find(option => option.id === value);
@@ -55,7 +60,7 @@ export default function LocationPicker({ id, value, onChange, confirmed, onConfi
               value={option.id}
               className="min-h-11 whitespace-normal break-words"
             >
-              {locationOptionLabel(option)}
+              {locationOptionLabel(option, noMapIds.has(option.id))}
             </SelectItem>
           ))}
           {allowOff && <SelectItem value={OFF_LOCATION} className="min-h-11">{OFF_PASTURE_LABEL}</SelectItem>}

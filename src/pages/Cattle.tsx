@@ -23,7 +23,7 @@ import {
   addCounts, calvingStats, COUNT_CLASSES, COUNT_TITLES, countsSummary, emptyCounts, femalesPerBull, groupCounts, pairCount,
 } from '@/lib/cattle/counts';
 import { daysOnCurrentPasture } from '@/lib/cattle/derived';
-import { currentLocationKind, LOCATION_KIND_LABELS } from '@/lib/cattle/locations';
+import { currentLocationKind, fieldHasMapData, LOCATION_KIND_LABELS } from '@/lib/cattle/locations';
 import { breedingSeasons, herdYearStats } from '@/lib/cattle/health';
 import { buildCattleCsv, exportCattleCsv } from '@/lib/cattle/report';
 import { exportTreatmentRecordPdf, treatmentYears } from '@/lib/cattle/treatmentRecordPdf';
@@ -310,12 +310,7 @@ function GroupDetail({ group }: { group: CattleGroup }) {
     : undefined;
   // Same rule the field screen uses before it draws its satellite map.
   // A soft-deleted pasture never reaches currentField, so it stays "Pasture removed" with no panel.
-  const showMap = !!currentField && (
-    (currentField.lat != null && currentField.lng != null)
-    || !!currentField.boundary
-    || cluAssignments.some(item => item.fieldId === currentField.id && !item.deletedAt)
-    || (!!currentField.fsaFarmNumber && (!!currentField.fsaTractNumber || currentField.fsaFarmNumber.includes('-')))
-  );
+  const showMap = !!currentField && fieldHasMapData(currentField, cluAssignments);
 
   const remove = async () => {
     if (!window.confirm(`Delete ${group.name} and its move, event and treatment history?`)) return;
