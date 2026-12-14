@@ -503,7 +503,10 @@ export default function FieldDetailScreen() {
               <div className="text-lg font-black text-foreground leading-tight truncate">
                 {!latestPlanting && plannedCrop ? plannedCrop : (crop || 'Fallow')}
               </div>
-              <div className="text-xs text-muted-foreground font-medium truncate">
+              <div className={cn(
+                'text-xs text-muted-foreground font-medium',
+                !latestPlanting && plannedCrop ? 'whitespace-normal leading-tight' : 'truncate',
+              )}>
                 {!latestPlanting && plannedCrop
                   ? `Planned for ${viewingSeason} · Not planted`
                   : latestPlanting?.plantDate
