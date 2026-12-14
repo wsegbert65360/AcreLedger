@@ -96,7 +96,10 @@ describe('Field detail CROP card crop plan', () => {
 
     const card = cropCard();
     expect(within(card).getByText('Corn')).toBeInTheDocument();
-    expect(within(card).getByText('Planned for 2026 · Not planted')).toBeInTheDocument();
+    const planned = within(card).getByText('Planned for 2026 · Not planted');
+    expect(planned).toBeInTheDocument();
+    expect(planned).toHaveClass('whitespace-normal', 'leading-tight');
+    expect(planned).not.toHaveClass('truncate');
     expect(within(card).queryByText('Grain')).toBeNull();
     expect(headerCropRow()).toHaveTextContent('Grain');
   });
@@ -121,7 +124,10 @@ describe('Field detail CROP card crop plan', () => {
 
     const card = cropCard();
     expect(within(card).getByText('Wheat')).toBeInTheDocument();
-    expect(within(card).getByText(`Set ${formatIsoDate('2026-04-15')}`)).toBeInTheDocument();
+    const planted = within(card).getByText(`Set ${formatIsoDate('2026-04-15')}`);
+    expect(planted).toBeInTheDocument();
+    expect(planted).toHaveClass('truncate');
+    expect(planted).not.toHaveClass('whitespace-normal');
     expect(within(card).getByText('Pioneer 25R40')).toBeInTheDocument();
     expect(within(card).queryByText('Corn')).toBeNull();
     expect(within(card).queryByText(/Planned for/)).toBeNull();
@@ -146,7 +152,10 @@ describe('Field detail CROP card crop plan', () => {
 
     const card = cropCard();
     expect(within(card).getByText('Grain')).toBeInTheDocument();
-    expect(within(card).getByText('Not planted')).toBeInTheDocument();
+    const unplanted = within(card).getByText('Not planted');
+    expect(unplanted).toBeInTheDocument();
+    expect(unplanted).toHaveClass('truncate');
+    expect(unplanted).not.toHaveClass('whitespace-normal');
     expect(within(card).queryByText(/Planned for/)).toBeNull();
     expect(headerCropRow()).toHaveTextContent('Grain');
   });
