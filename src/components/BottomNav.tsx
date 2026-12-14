@@ -2,8 +2,9 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { useSideBarEdge, type SideBarEdge } from '@/hooks/useSideBarEdge';
 import { native } from '@/lib/native';
+import { useFarm } from '@/store/farmStore';
 
-import { navTabs } from './navConfig';
+import { getNavTabs, isNavTabActive, type NavTab } from './navConfig';
 
 function coachmarkId(path: string): string | undefined {
   if (path === '/activity') return 'coachmark-activity-tab';
@@ -15,7 +16,15 @@ function coachmarkId(path: string): string | undefined {
  * iPhone Duo layout: the tab bar sits in the strip the system reserves for its controls,
  * below the status bar, icons only (Apple HIG, Designing for iPhone Duo, Vertical controls).
  */
-function SideTabBar({ edge, pathname }: { edge: SideBarEdge; pathname: string }) {
+function SideTabBar({
+  edge,
+  pathname,
+  tabs,
+}: {
+  edge: SideBarEdge;
+  pathname: string;
+  tabs: NavTab[];
+}) {
   return (
     <nav
       aria-label="Primary"
@@ -28,8 +37,8 @@ function SideTabBar({ edge, pathname }: { edge: SideBarEdge; pathname: string })
       }}
     >
       <div className="flex flex-col items-center gap-1 rounded-full border border-border/70 bg-card/90 p-1.5 shadow-[0_8px_30px_hsl(var(--foreground)/0.08)] backdrop-blur-xl">
-        {navTabs.map(({ path, icon: Icon, label }) => {
-          const active = pathname === path;
+        {tabs.map(({ path, icon: Icon, label }) => {
+          const active = isNavTabActive(pathname, path);
           return (
             <Link
               key={path}
@@ -57,15 +66,17 @@ function SideTabBar({ edge, pathname }: { edge: SideBarEdge; pathname: string })
 
 export default function BottomNav() {
   const { pathname } = useLocation();
+  const { runsCattle } = useFarm();
+  const tabs = getNavTabs(runsCattle);
   const sideEdge = useSideBarEdge();
 
-  if (sideEdge) return <SideTabBar edge={sideEdge} pathname={pathname} />;
+  if (sideEdge) return <SideTabBar edge={sideEdge} pathname={pathname} tabs={tabs} />;
 
   return (
     <nav aria-label="Primary" className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/70 bg-card/90 shadow-[0_-8px_30px_hsl(var(--foreground)/0.06)] backdrop-blur-xl print:hidden pb-[env(safe-area-inset-bottom)] lg:hidden">
       <div className="relative mx-auto flex w-full min-w-0 max-w-xl items-center px-1 sm:px-2">
-        {navTabs.map(({ path, icon: Icon, label }) => {
-          const active = pathname === path;
+        {tabs.map(({ path, icon: Icon, label }) => {
+          const active = isNavTabActive(pathname, path);
           return (
             <Link
               key={path}
