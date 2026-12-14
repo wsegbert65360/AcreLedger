@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildLocationOptions, currentLocationKind, isStalkSeason, locationKind, locationOptionLabel, type LocationContext } from '../locations';
+import { buildLocationOptions, currentLocationKind, fieldHasMapData, isStalkSeason, locationKind, locationOptionLabel, type LocationContext } from '../locations';
 
 const fields = [
   { id: 'p', name: 'North pasture', intendedUse: 'Pasture' },
@@ -61,5 +61,34 @@ describe('cattle locations', () => {
     expect(currentLocationKind('c', fields)).toBe('crop');
     expect(currentLocationKind(undefined, fields)).toBeNull();
     expect(currentLocationKind('missing', fields)).toBeNull();
+  });
+
+  it('appends No map only when the picker asks for it', () => {
+    const option = { id: 'u', name: 'QA Unmapped 20', kind: 'crop' as const, detail: 'No crop recorded', unharvested: false, suggested: false };
+    expect(locationOptionLabel(option)).toBe('QA Unmapped 20 — Crop field · No crop recorded');
+    expect(locationOptionLabel(option, true)).toBe('QA Unmapped 20 — Crop field · No crop recorded · No map');
+  });
+});
+
+describe('fieldHasMapData', () => {
+  const field = { id: 'f1', lat: null, lng: null, boundary: null, fsaFarmNumber: null, fsaTractNumber: null };
+
+  it('is false when the field has no coordinates, boundary, live CLU, or FSA tract', () => {
+    expect(fieldHasMapData(field, [])).toBe(false);
+    expect(fieldHasMapData({ ...field, lat: 38.4 }, [])).toBe(false);
+    expect(fieldHasMapData({ ...field, lng: -93.5 }, [])).toBe(false);
+    expect(fieldHasMapData({ ...field, fsaFarmNumber: '1234' }, [])).toBe(false);
+    expect(fieldHasMapData({ ...field, fsaTractNumber: '56' }, [])).toBe(false);
+    expect(fieldHasMapData(field, [{ fieldId: 'f1', deletedAt: '2026-01-01T00:00:00Z' }])).toBe(false);
+    expect(fieldHasMapData(field, [{ fieldId: 'other', deletedAt: null }])).toBe(false);
+  });
+
+  it('is true for GPS, a boundary, a live CLU, or an FSA tract reference', () => {
+    expect(fieldHasMapData({ ...field, lat: 38.4, lng: -93.5 }, [])).toBe(true);
+    expect(fieldHasMapData({ ...field, lat: 0, lng: 0 }, [])).toBe(true);
+    expect(fieldHasMapData({ ...field, boundary: { type: 'Polygon', coordinates: [] } }, [])).toBe(true);
+    expect(fieldHasMapData(field, [{ fieldId: 'f1', deletedAt: null }])).toBe(true);
+    expect(fieldHasMapData({ ...field, fsaFarmNumber: '1234', fsaTractNumber: '56' }, [])).toBe(true);
+    expect(fieldHasMapData({ ...field, fsaFarmNumber: '1234-56' }, [])).toBe(true);
   });
 });

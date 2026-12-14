@@ -137,9 +137,40 @@ export function buildLocationOptions(fields: LocationField[], context: LocationC
   return options.sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name));
 }
 
-/** Picker row text, e.g. "North 80 — Crop field · Corn stalks · harvested Oct 20". */
-export function locationOptionLabel(option: LocationOption): string {
-  return `${option.name} — ${LOCATION_KIND_LABELS[option.kind]}${option.detail ? ` · ${option.detail}` : ''}`;
+/**
+ * Enough of a field to decide whether a map can be drawn.
+ * A live CLU row has `deletedAt` null; a timestamp is a soft delete and does not count.
+ */
+export interface FieldMapSource {
+  id: string;
+  lat?: number | null;
+  lng?: number | null;
+  boundary?: unknown;
+  fsaFarmNumber?: string | null;
+  fsaTractNumber?: string | null;
+}
+
+export interface FieldMapAssignment {
+  fieldId: string;
+  deletedAt?: string | null;
+}
+
+/**
+ * True when the field has map data: lat and lng, a boundary, a live CLU assignment,
+ * or an FSA tract reference (a farm number plus a tract number, or a farm number that includes '-').
+ * The herd page calls this before drawing a map. The field screen uses the same rule.
+ */
+export function fieldHasMapData(field: FieldMapSource, cluAssignments: readonly FieldMapAssignment[]): boolean {
+  return (field.lat != null && field.lng != null)
+    || !!field.boundary
+    || cluAssignments.some(item => item.fieldId === field.id && !item.deletedAt)
+    || (!!field.fsaFarmNumber && (!!field.fsaTractNumber || field.fsaFarmNumber.includes('-')));
+}
+
+/** Picker row text, e.g. "North 80 — Crop field · Corn stalks · harvested Oct 20". Pass noMap to append " · No map". */
+export function locationOptionLabel(option: LocationOption, noMap = false): string {
+  const label = `${option.name} — ${LOCATION_KIND_LABELS[option.kind]}${option.detail ? ` · ${option.detail}` : ''}`;
+  return noMap ? `${label} · No map` : label;
 }
 
 /** What a herd's current field is, for the card: "corn stalks", "pasture", "hay field". */
