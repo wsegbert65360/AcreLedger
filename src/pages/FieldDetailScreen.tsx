@@ -19,6 +19,7 @@ import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
+import { fieldHasMapData } from '@/lib/cattle/locations';
 import { canonicalPlannedCrop, getPlantedCropColorStyles } from '@/lib/cropColors';
 import { getDisplayFieldAcres } from '@/lib/fieldAcreage';
 import { resolveFieldRainfallLocation } from '@/lib/fieldLocation';
@@ -329,14 +330,7 @@ export default function FieldDetailScreen() {
     setEditingMode('edit');
   };
 
-  const hasFsaTractReference = !!field.fsaFarmNumber && (
-    !!field.fsaTractNumber || field.fsaFarmNumber.includes('-')
-  );
-  const hasFieldMapData =
-    (field.lat != null && field.lng != null) ||
-    !!field.boundary ||
-    fieldClus.length > 0 ||
-    hasFsaTractReference;
+  const hasFieldMapData = fieldHasMapData(field, cluAssignments);
 
   return (
     <div className="min-h-screen bg-background pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-8">

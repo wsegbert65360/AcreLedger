@@ -397,9 +397,59 @@ describe('PlantModal planned crop mismatch', () => {
     };
 
     render(<PlantModal field={plannedField} open onClose={vi.fn()} initialData={existing} />);
+    expect(screen.queryByText(/Planned crop for/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('CROP TYPE'), { target: { value: 'Wheat' } });
+    expect(screen.queryByText(/Planned crop for/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
+  });
+
+  it('warns when duplicating a planting whose crop differs from the viewing season plan', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Corn' } };
+    const source: PlantRecord = {
+      id: 'plant-1',
+      fieldId: field.id,
+      fieldName: field.name,
+      farm_id: field.farm_id,
+      crop: 'Soybeans',
+      seedVariety: 'Hybrid',
+      acreage: 80,
+      timestamp: 0,
+      seasonYear: 2025,
+      deleted_at: null,
+    };
+
+    render(
+      <PlantModal field={plannedField} open onClose={vi.fn()} initialData={source} mode="duplicate" />,
+    );
+
+    expect(screen.getByText('Planned crop for 2026 · Corn')).toBeInTheDocument();
+    expect(screen.getByTestId('planned-crop-mismatch')).toHaveTextContent(
+      'This differs from the planned crop for 2026: Corn.',
+    );
+  });
+
+  it('does not warn when duplicating a planting that matches the planned crop', () => {
+    const plannedField = { ...field, plannedCrops: { 2026: 'Corn' } };
+    const source: PlantRecord = {
+      id: 'plant-1',
+      fieldId: field.id,
+      fieldName: field.name,
+      farm_id: field.farm_id,
+      crop: 'Corn',
+      seedVariety: 'Hybrid',
+      acreage: 80,
+      timestamp: 0,
+      seasonYear: 2025,
+      deleted_at: null,
+    };
+
+    render(
+      <PlantModal field={plannedField} open onClose={vi.fn()} initialData={source} mode="duplicate" />,
+    );
+
+    expect(screen.getByText('Planned crop for 2026 · Corn')).toBeInTheDocument();
     expect(screen.queryByTestId('planned-crop-mismatch')).not.toBeInTheDocument();
   });
 
