@@ -33,9 +33,11 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
       else onClose();
     }}>
       {/* z-[60]: on phones the z-50 BottomNav is rendered after the app content and
-          would otherwise sit on top of the overlay. */}
+          would otherwise sit on top of the overlay. Opaque backdrop so that bar
+          does not show through the scrim on a short viewport. */}
       <DialogContent
         overlayZIndex="z-[60]"
+        overlayClassName="bg-black"
         className="flex max-h-[90dvh] max-w-2xl flex-col overflow-hidden p-0"
       >
         <DialogHeader className="shrink-0 border-b pr-14 pt-6 pl-6">
@@ -62,6 +64,7 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
             busy={busy}
             onBusyChange={setBusy}
             onDirtyChange={setDirty}
+            onClose={onClose}
           />
         </div>
         <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
@@ -86,9 +89,10 @@ interface CropPlanFieldsProps {
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
+  onClose: () => void;
 }
 
-function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsProps) {
+function CropPlanFields({ busy, onBusyChange, onDirtyChange, onClose }: CropPlanFieldsProps) {
   const { fields, cluAssignments, viewingSeason, plantRecords, saveCropPlan, isOnline } = useFarm();
   const [draft, setDraft] = useState<Record<string, CropPlanEdit & { fieldName: string }>>({});
   const [savedCropsForReview, setSavedCropsForReview] = useState<Record<string, string | null>>({});
@@ -167,10 +171,13 @@ function CropPlanFields({ busy, onBusyChange, onDirtyChange }: CropPlanFieldsPro
       ]));
       const result = await saveCropPlan(edits);
       if (result.status === 'saved') {
+        // Clear dirty before close so the dialog's dismiss handler does not
+        // open "Discard changes?" on the way out. Failed and review stay open.
         resetDraft();
         // The store also toasts on its RPC path; the shared id makes Sonner show one
         // toast (the second call updates the first). Never toast for failed/review.
         toast.success(`Crop plan saved for ${viewingSeason}.`, { id: 'crop-plan-saved' });
+        onClose();
       }
       if (result.status === 'review') {
         setSavedCropsForReview(result.savedCrops);

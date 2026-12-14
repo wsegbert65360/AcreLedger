@@ -1,12 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const navigate = vi.fn();
 const fetchCurrentWeather = vi.fn();
 const fetchComprehensiveRainfall = vi.fn();
+const getFreeSlotFieldIds = vi.fn();
+const fetchRainfallFromDaily = vi.fn();
 
 const zipState = vi.hoisted(() => ({
   saved: '64093',
@@ -19,6 +21,7 @@ vi.mock('@/lib/native', () => ({ isNativePlatform: () => zipState.native }));
 
 const farmState = vi.hoisted(() => ({
   initialFetchComplete: true,
+  farm_id: 'farm-1' as string | null,
   fields: [{ id: 'f1', lat: 39.1234, lng: -93.5678 }] as { id: string; lat: number | null; lng: number | null }[],
 }));
 
@@ -31,6 +34,7 @@ vi.mock('@/store/farmStore', () => ({
     session: { user: { id: 'user-1' } },
     fields: farmState.fields,
     initialFetchComplete: farmState.initialFetchComplete,
+    farm_id: farmState.farm_id,
   }),
 }));
 
@@ -57,12 +61,44 @@ vi.mock('@/services/RainService', () => ({
   },
 }));
 
+vi.mock('@/services/RainfallDailyService', () => ({
+  RainfallDailyService: {
+    getFreeSlotFieldIds: (...args: unknown[]) => getFreeSlotFieldIds(...args),
+    fetchRainfallFromDaily: (...args: unknown[]) => fetchRainfallFromDaily(...args),
+  },
+}));
+
 const entState = vi.hoisted(() => ({ entitlement: null as null | { enforced: boolean; plan: string } }));
 vi.mock('@/hooks/useEntitlement', () => ({
   useEntitlement: () => ({ entitlement: entState.entitlement, loading: false }),
 }));
 
 import WeatherBar from '../WeatherWidget';
+
+const dailyRain = {
+  '24h': 0.55,
+  '72h': 1.2,
+  '168h': 2.4,
+  '7d': 2.4,
+  sincePlanting: 0,
+  sinceLastSpray: 0,
+  periodEndUtc: '2026-07-15T15:00:00.000Z',
+};
+
+function fieldWeather(precip24h = 0.33, precip72h = 0.4) {
+  return {
+    wind: 8,
+    temp: 72,
+    humidity: 55,
+    windDirection: 'S',
+    locationName: 'Warrensburg',
+    isError: false,
+    latitude: 39.1234,
+    longitude: -93.5678,
+    precip24h,
+    precip72h,
+  };
+}
 
 describe('WeatherBar', () => {
   beforeEach(() => {
@@ -73,10 +109,15 @@ describe('WeatherBar', () => {
     zipState.saveZip.mockReset();
     zipState.resolveCoords.mockResolvedValue({ lat: 0, lng: 0, locationString: '' });
     farmState.initialFetchComplete = true;
+    farmState.farm_id = 'farm-1';
     navigate.mockReset();
     fetchCurrentWeather.mockReset();
     fetchComprehensiveRainfall.mockReset();
     fetchComprehensiveRainfall.mockResolvedValue({ '24h': 0, '72h': 0, '168h': 0, '7d': 0, sincePlanting: 0, sinceLastSpray: 0, periodEndUtc: '2026-09-02T00:00:00Z' });
+    getFreeSlotFieldIds.mockReset();
+    fetchRainfallFromDaily.mockReset();
+    getFreeSlotFieldIds.mockResolvedValue([]);
+    fetchRainfallFromDaily.mockResolvedValue(dailyRain);
     farmState.fields = [{ id: 'f1', lat: 39.1234, lng: -93.5678 }];
   });
 
@@ -182,6 +223,77 @@ describe('WeatherBar', () => {
       lat: 39.1234,
       lng: -93.5678,
     }));
+    expect(getFreeSlotFieldIds).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+  });
+
+  it('keeps weather precipitation for a free farm field that is not a rainfall slot', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    let releaseSlots: (ids: string[]) => void = () => {};
+    const slots = new Promise<string[]>((resolve) => { releaseSlots = resolve; });
+    getFreeSlotFieldIds.mockReturnValue(slots);
+    fetchCurrentWeather.mockResolvedValue(fieldWeather());
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('72°F')).toBeTruthy();
+    await waitFor(() => expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1'));
+    releaseSlots(['other-field']);
+    await act(async () => { await slots; });
+
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(screen.getByText('0.33"')).toBeTruthy();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('shows daily rainfall totals for a free farm slot field', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['f1']);
+    fetchCurrentWeather.mockResolvedValue(fieldWeather(0.1, 0.2));
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('0.55"')).toBeTruthy();
+    expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+  });
+
+  it('still reads daily rainfall when the slot lookup fails', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockRejectedValue(new Error('slots down'));
+    fetchCurrentWeather.mockResolvedValue(fieldWeather(0.1, 0.2));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('0.55"')).toBeTruthy();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it.each([
+    ['paid', { enforced: true, plan: 'paid' }],
+    ['complimentary', { enforced: true, plan: 'complimentary' }],
+    ['free while not enforced', { enforced: false, plan: 'free' }],
+  ])('uses the live rain path for a %s farm and does not look up slots', async (_label, entitlement) => {
+    entState.entitlement = entitlement;
+    fetchCurrentWeather.mockResolvedValue(fieldWeather(0.1, 0.2));
+    fetchComprehensiveRainfall.mockResolvedValue({
+      '24h': 0.42, '72h': 1.1, '168h': 1.1, '7d': 1.1, sincePlanting: 0, sinceLastSpray: 0, periodEndUtc: '2026-09-02T00:00:00Z',
+    });
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('0.42"')).toBeTruthy();
+    expect(fetchComprehensiveRainfall).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'f1' }));
+    expect(getFreeSlotFieldIds).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
   });
 
   it('reloads once when the plan resolves as free after a live-path load', async () => {
@@ -229,6 +341,8 @@ describe('WeatherBar', () => {
 
 describe('WeatherBar without a location', () => {
   beforeEach(() => {
+    entState.entitlement = null;
+    farmState.farm_id = 'farm-1';
     zipState.saved = '';
     zipState.cached = null;
     farmState.fields = [];

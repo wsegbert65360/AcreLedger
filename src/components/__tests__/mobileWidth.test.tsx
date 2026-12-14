@@ -15,6 +15,10 @@ vi.mock('@/lib/native', () => ({
   native: { haptic: { light: vi.fn() } },
 }));
 
+vi.mock('@/store/farmStore', () => ({
+  useFarm: () => ({ runsCattle: false }),
+}));
+
 import BottomNav from '@/components/BottomNav';
 import { MobileReportExportPanel } from '@/components/reports/MobileReportExportPanel';
 import { ReportPreview } from '@/components/reports/ReportPreview';
