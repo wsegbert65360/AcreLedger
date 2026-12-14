@@ -36,14 +36,16 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   /** Tailwind z-* classes applied to the overlay and content. Default z-50 sits level with BottomNav. */
   overlayZIndex?: string;
+  /** Extra classes for the backdrop only. Omitted leaves the default `bg-black/80` overlay. */
+  overlayClassName?: string;
 }
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, overlayZIndex, ...props }, ref) => (
+>(({ className, children, overlayZIndex, overlayClassName, ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay overlayZIndex={overlayZIndex} />
+    <DialogOverlay overlayZIndex={overlayZIndex} className={overlayClassName} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
