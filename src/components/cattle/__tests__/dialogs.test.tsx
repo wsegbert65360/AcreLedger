@@ -19,6 +19,7 @@ const farm = vi.hoisted(() => ({
   plantRecords: [] as unknown[],
   harvestRecords: [] as unknown[],
   hayHarvestRecords: [] as unknown[],
+  cluAssignments: [] as unknown[],
   activeSeason: '2026',
 }));
 vi.mock('@/store/farmStore', () => ({ useFarm: () => farm }));
@@ -129,8 +130,8 @@ describe('CattleMoveDialog', () => {
     expect(date.value).toBe(localTodayIso());
     expect(date.max).toBe(localTodayIso());
     const options = screen.getAllByRole('option').map(option => option.textContent);
-    expect(options.indexOf('Back Pasture — Pasture · never grazed')).toBeLessThan(options.indexOf('Corn North — Crop field · Corn stalks · harvested Oct 20'));
-    expect(options).toContain('Bean South — Crop field · Soybeans stubble · not harvested yet');
+    expect(options.indexOf('Back Pasture — Pasture · never grazed · No map')).toBeLessThan(options.indexOf('Corn North — Crop field · Corn stalks · harvested Oct 20 · No map'));
+    expect(options).toContain('Bean South — Crop field · Soybeans stubble · not harvested yet · No map');
   });
 
   it('asks for a destination before saving', async () => {
