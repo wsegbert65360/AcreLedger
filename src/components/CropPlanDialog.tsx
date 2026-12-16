@@ -36,7 +36,7 @@ export default function CropPlanDialog({ onClose }: CropPlanDialogProps) {
           would otherwise sit on top of the overlay. */}
       <DialogContent
         overlayZIndex="z-[60]"
-        className="flex max-h-[90dvh] max-w-2xl flex-col overflow-hidden p-0"
+        className="flex max-h-[90dvh] max-w-2xl flex-col gap-0 overflow-hidden p-0"
       >
         <DialogHeader className="shrink-0 border-b pr-14 pt-6 pl-6">
           <DialogTitle>Crop Plan · {viewingSeason}</DialogTitle>
