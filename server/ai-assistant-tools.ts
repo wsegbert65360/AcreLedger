@@ -266,120 +266,141 @@ export interface ApiV1Resource {
   readonly slug: string;
   readonly tables: readonly string[];
   readonly supportsSeason: boolean;
+  readonly supportsUpdatedSince: boolean;
   readonly description: string;
 }
 
 /**
  * `/api/v1/:resource` slugs. `supportsSeason` is true only when
  * `api_v1_list_resource` filters rows on `p_season`.
+ * `supportsUpdatedSince` is true only when a database trigger maintains
+ * `updated_at` on every edit of the resource's tables.
  */
 export const API_V1_RESOURCES = [
   {
     slug: 'plantings',
     tables: ['plant_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Planting records.',
   },
   {
     slug: 'harvests',
     tables: ['harvest_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Grain harvest records.',
   },
   {
     slug: 'sprays',
     tables: ['spray_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Full spray application records.',
   },
   {
     slug: 'custom-sprays',
     tables: ['custom_spray_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Outside-party custom spray records.',
   },
   {
     slug: 'fertilizer',
     tables: ['fertilizer_applications'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Fertilizer applications.',
   },
   {
     slug: 'tillage',
     tables: ['tillage_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Tillage records.',
   },
   {
     slug: 'hay',
     tables: ['hay_harvest_records'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Hay harvest records.',
   },
   {
     slug: 'grain-movements',
     tables: ['grain_movements'],
     supportsSeason: true,
+    supportsUpdatedSince: false,
     description: 'Grain movements and sales.',
   },
   {
     slug: 'bins',
     tables: ['bins'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'Grain bins.',
   },
   {
     slug: 'equipment',
     tables: ['equipment'],
     supportsSeason: false,
+    supportsUpdatedSince: true,
     description: 'Farm equipment.',
   },
   {
     slug: 'maintenance',
     tables: ['maintenance_schedules', 'maintenance_logs'],
     supportsSeason: false,
+    supportsUpdatedSince: true,
     description: 'Equipment maintenance schedules and service logs.',
   },
   {
     slug: 'cattle',
     tables: ['cattle_groups', 'cattle_moves', 'cattle_events', 'cattle_treatments'],
     supportsSeason: false,
+    supportsUpdatedSince: true,
     description: 'Cattle herds, moves, events, and treatments.',
   },
   {
     slug: 'rainfall',
     tables: ['farm_rainfall_slots', 'farm_rainfall_daily', 'field_rainfall_daily'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'Rainfall slots, farm daily totals, and field daily totals.',
   },
   {
     slug: 'recipes',
     tables: ['spray_recipes', 'fertilizer_recipes'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'Spray recipes and fertilizer recipes.',
   },
   {
     slug: 'seeds',
     tables: ['saved_seeds'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'Saved seed library. Rows include a year, and the list is not filtered by season.',
   },
   {
     slug: 'fsa-tracts',
     tables: ['fsa_tract_imports', 'field_clu_assignments'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'FSA tract imports and field CLU assignments.',
   },
   {
     slug: 'work-requests',
     tables: ['work_requests'],
     supportsSeason: false,
+    supportsUpdatedSince: false,
     description: 'Work requests. Rows include a crop year, and the list is not filtered by season.',
   },
   {
     slug: 'county-assignments',
     tables: ['county_assignments'],
     supportsSeason: false,
+    supportsUpdatedSince: true,
     description: 'County acreage assignments.',
   },
 ] as const satisfies readonly ApiV1Resource[];

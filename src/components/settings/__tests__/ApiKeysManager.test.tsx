@@ -34,6 +34,9 @@ vi.mock('@/lib/apiKeys', () => ({
   revokeFarmApiKey: api.revokeFarmApiKey,
 }));
 
+const native = vi.hoisted(() => ({ isNativePlatform: vi.fn(() => false) }));
+vi.mock('@/lib/native', () => native);
+
 vi.mock('sonner', () => ({
   toast: toastMocks,
 }));
@@ -68,6 +71,7 @@ const REGENERATED_KEY = {
 
 describe('ApiKeysManager', () => {
   beforeEach(() => {
+    native.isNativePlatform.mockReturnValue(false);
     farm.current.farmRole = 'owner';
     farm.current.session = { user: { id: 'user-1' } };
     api.getFarmApiKey.mockReset();
@@ -90,13 +94,35 @@ describe('ApiKeysManager', () => {
     api.getFarmApiKey.mockResolvedValue({ is_pro: false, active_key: null });
     render(<ApiKeysManager />);
 
-    expect(await screen.findByText(/require an active AcreLedger Pro plan \(paid or complimentary\)/i)).toBeInTheDocument();
+    expect(await screen.findByText('API keys are part of Pro.')).toBeInTheDocument();
     expect(screen.getByText('Pro')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /create api key/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^regenerate$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('href', '/api/v1/openapi.json');
     expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('target', '_blank');
     expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('links to the website copy of the spec inside the native app', async () => {
+    native.isNativePlatform.mockReturnValue(true);
+    api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
+    render(<ApiKeysManager />);
+    expect(await screen.findByRole('link', { name: 'OpenAPI spec' }))
+      .toHaveAttribute('href', 'https://acreledger.app/api/v1/openapi.json');
+  });
+
+  it('keeps the new key on screen when the farmer taps outside the dialog', async () => {
+    api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
+    api.createFarmApiKey.mockResolvedValue(CREATED_KEY);
+    render(<ApiKeysManager />);
+    fireEvent.click(await screen.findByRole('button', { name: /create api key/i }));
+    expect(await screen.findByTestId('revealed-api-key')).toBeInTheDocument();
+    await new Promise((done) => { setTimeout(done, 0); });
+
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await new Promise((done) => { setTimeout(done, 0); });
+    expect(screen.getByTestId('revealed-api-key')).toHaveTextContent(CREATED_KEY.key);
   });
 
   it('lets a free owner revoke a lingering key without offering create or regenerate', async () => {
@@ -116,7 +142,7 @@ describe('ApiKeysManager', () => {
     await waitFor(() => expect(api.revokeFarmApiKey).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByText(EXISTING_KEY.key_prefix)).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /create api key/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/require an active AcreLedger Pro plan/i)).toBeInTheDocument();
+    expect(screen.getByText('API keys are part of Pro.')).toBeInTheDocument();
   });
 
   it('creates a key, reveals it once, copies it, and then shows only metadata', async () => {

@@ -428,13 +428,12 @@ describe('read-only API v1', () => {
         p_include_geometry: false,
         p_limit: 100,
         p_cursor: null,
-        p_updated_since: null,
       });
 
       mocks.rpc.mockClear();
       installRpc();
       const withGeometry = await invoke({
-        url: '/api/v1/fields?include_geometry=true&limit=25&cursor=field-9&updated_since=2026-04-01T00:00:00Z',
+        url: '/api/v1/fields?include_geometry=true&limit=25&cursor=field-9',
         headers: authHeaders(),
       });
       expect(withGeometry.state.status).toBe(200);
@@ -443,7 +442,6 @@ describe('read-only API v1', () => {
         p_include_geometry: true,
         p_limit: 25,
         p_cursor: 'field-9',
-        p_updated_since: '2026-04-01T00:00:00Z',
       });
     });
 
@@ -482,13 +480,13 @@ describe('read-only API v1', () => {
 
     it('passes season, limit, cursor, and updated_since through to a resource', async () => {
       const { state } = await invoke({
-        url: '/api/v1/plantings?season=2024&limit=10&cursor=rec-1&updated_since=2026-04-01T15:04:05-05:00',
+        url: '/api/v1/equipment?season=2024&limit=10&cursor=rec-1&updated_since=2026-04-01T15:04:05-05:00',
         headers: authHeaders(),
       });
       expect(state.status).toBe(200);
       expect(mocks.rpc).toHaveBeenCalledWith('api_v1_list_resource', {
         p_farm_id: 'farm-1',
-        p_resource: 'plantings',
+        p_resource: 'equipment',
         p_season: 2024,
         p_limit: 10,
         p_cursor: 'rec-1',
@@ -503,8 +501,8 @@ describe('read-only API v1', () => {
       ['/api/v1/fields?limit=0', 'limit'],
       ['/api/v1/fields?limit=501', 'limit'],
       ['/api/v1/bins?limit=10.5', 'limit'],
-      ['/api/v1/plantings?updated_since=2026-04-01', 'updated_since'],
-      ['/api/v1/plantings?updated_since=not-a-date', 'updated_since'],
+      ['/api/v1/equipment?updated_since=2026-04-01', 'updated_since'],
+      ['/api/v1/equipment?updated_since=not-a-date', 'updated_since'],
       ['/api/v1/fields?include_geometry=yes', 'include_geometry'],
     ])('%s returns 400', async (url, word) => {
       const { state } = await invoke({ url, headers: authHeaders() });
@@ -513,6 +511,23 @@ describe('read-only API v1', () => {
       expect(mocks.rpc).not.toHaveBeenCalledWith('api_v1_get_fields', expect.anything());
       expect(mocks.rpc).not.toHaveBeenCalledWith('api_v1_get_summary', expect.anything());
       expect(mocks.rpc).not.toHaveBeenCalledWith('api_v1_list_resource', expect.anything());
+    });
+
+    it('refuses updated_since wherever edits would be missed', async () => {
+      const supported = API_V1_RESOURCES.filter(resource => resource.supportsUpdatedSince).map(resource => resource.slug);
+      expect(supported).toEqual(['equipment', 'maintenance', 'cattle', 'county-assignments']);
+      const refused = ['fields', ...API_V1_RESOURCES.map(resource => resource.slug)]
+        .filter(slug => !(supported as string[]).includes(slug));
+      for (const slug of refused) {
+        mocks.rpc.mockClear();
+        const { state } = await invoke({
+          url: `/api/v1/${slug}?updated_since=2026-04-01T00:00:00Z`,
+          headers: authHeaders(),
+        });
+        expect(state.status, slug).toBe(400);
+        expect(JSON.stringify(state.body), slug).toContain('updated_since is not supported');
+        expect(mocks.rpc, slug).toHaveBeenCalledTimes(1);
+      }
     });
 
     it('returns HEAD status and headers with an empty body', async () => {

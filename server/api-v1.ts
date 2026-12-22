@@ -23,7 +23,6 @@ const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{
 export interface PageQuery {
   limit: number;
   cursor: string | null;
-  updatedSince: string | null;
 }
 
 export interface SummaryQuery {
@@ -36,6 +35,7 @@ export interface FieldsQuery extends PageQuery {
 
 export interface ListQuery extends PageQuery {
   season: number | null;
+  updatedSince: string | null;
 }
 
 export type QueryParse<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -45,7 +45,7 @@ export type ApiV1Route =
   | { kind: 'farm'; endpoint: string }
   | { kind: 'summary'; endpoint: string }
   | { kind: 'fields'; endpoint: string }
-  | { kind: 'resource'; endpoint: string; slug: string; supportsSeason: boolean }
+  | { kind: 'resource'; endpoint: string; slug: string; supportsSeason: boolean; supportsUpdatedSince: boolean }
   | { kind: 'not_found'; endpoint: string };
 
 export type AuthDecision =
@@ -138,6 +138,7 @@ export function matchApiV1Route(pathname: string): ApiV1Route {
     endpoint: normalized,
     slug: resource.slug,
     supportsSeason: resource.supportsSeason,
+    supportsUpdatedSince: resource.supportsUpdatedSince,
   };
 }
 
@@ -206,10 +207,14 @@ export function isIsoDateTime(value: string): boolean {
   return Number.isFinite(Date.parse(value));
 }
 
-function parseUpdatedSince(params: URLSearchParams): QueryParse<string | null> {
+function parseUpdatedSince(params: URLSearchParams, supported: boolean): QueryParse<string | null> {
   const raw = singleValue(params, 'updated_since');
   if (!raw.ok) return raw;
   if (raw.value === null) return { ok: true, value: null };
+  // Refuse rather than ignore: a caller polling for edits must not be told "nothing changed".
+  if (!supported) {
+    return { ok: false, error: 'updated_since is not supported here. Read the full list instead.' };
+  }
   if (!isIsoDateTime(raw.value)) {
     return { ok: false, error: 'Invalid updated_since. Use an ISO 8601 date-time.' };
   }
@@ -229,12 +234,7 @@ function parsePageQuery(params: URLSearchParams): QueryParse<PageQuery> {
   if (!limit.ok) return limit;
   const cursor = parseCursor(params);
   if (!cursor.ok) return cursor;
-  const updatedSince = parseUpdatedSince(params);
-  if (!updatedSince.ok) return updatedSince;
-  return {
-    ok: true,
-    value: { limit: limit.value, cursor: cursor.value, updatedSince: updatedSince.value },
-  };
+  return { ok: true, value: { limit: limit.value, cursor: cursor.value } };
 }
 
 export function parseSummaryQuery(params: URLSearchParams): QueryParse<SummaryQuery> {
@@ -246,6 +246,8 @@ export function parseSummaryQuery(params: URLSearchParams): QueryParse<SummaryQu
 export function parseFieldsQuery(params: URLSearchParams): QueryParse<FieldsQuery> {
   const page = parsePageQuery(params);
   if (!page.ok) return page;
+  const updatedSince = parseUpdatedSince(params, false);
+  if (!updatedSince.ok) return updatedSince;
   const raw = singleValue(params, 'include_geometry');
   if (!raw.ok) return raw;
   if (raw.value === null || raw.value === '') {
@@ -258,12 +260,14 @@ export function parseFieldsQuery(params: URLSearchParams): QueryParse<FieldsQuer
   return { ok: true, value: { ...page.value, includeGeometry: raw.value === 'true' } };
 }
 
-export function parseListQuery(params: URLSearchParams): QueryParse<ListQuery> {
+export function parseListQuery(params: URLSearchParams, supportsUpdatedSince: boolean): QueryParse<ListQuery> {
   const season = parseSeason(params);
   if (!season.ok) return season;
   const page = parsePageQuery(params);
   if (!page.ok) return page;
-  return { ok: true, value: { season: season.value, ...page.value } };
+  const updatedSince = parseUpdatedSince(params, supportsUpdatedSince);
+  if (!updatedSince.ok) return updatedSince;
+  return { ok: true, value: { season: season.value, ...page.value, updatedSince: updatedSince.value } };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -399,6 +403,7 @@ export function buildOpenApiDocument(): {
 } {
   const resourceSlugs = API_V1_RESOURCES.map(resource => resource.slug);
   const seasonSlugs = API_V1_RESOURCES.filter(resource => resource.supportsSeason).map(resource => resource.slug);
+  const updatedSinceSlugs = API_V1_RESOURCES.filter(resource => resource.supportsUpdatedSince).map(resource => resource.slug);
   const resourceCatalog = API_V1_RESOURCES.map(resource => {
     const season = resource.supportsSeason ? 'filtered by season' : 'not filtered by season';
     return `- ${resource.slug} (${resource.tables.join(', ')}): ${resource.description} ${season}.`;
@@ -464,7 +469,11 @@ export function buildOpenApiDocument(): {
           name: 'updated_since',
           in: 'query',
           required: false,
-          description: 'Return rows at or after this ISO 8601 date-time. Encode a leading plus in the offset as %2B.',
+          description: [
+            `Return rows changed at or after this ISO 8601 date-time. Supported for: ${updatedSinceSlugs.join(', ')}. Any other path returns 400.`,
+            'Deleted rows are never returned, and a record made offline carries the time it was made, not the time it synced. Run a full read regularly.',
+            'Encode a plus in the offset as %2B.',
+          ].join(' '),
           schema: { type: 'string', format: 'date-time' },
         },
       },
@@ -548,7 +557,6 @@ export function buildOpenApiDocument(): {
           parameterRef('include_geometry'),
           parameterRef('limit'),
           parameterRef('cursor'),
-          parameterRef('updated_since'),
         ],
         responses: {
           '200': jsonResponse('A page of fields.', { $ref: '#/components/schemas/Page' }),

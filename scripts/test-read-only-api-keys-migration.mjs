@@ -30,6 +30,7 @@ const fieldB1 = 'b2222222-2222-4222-8222-000000000001';
 const plantA = 'c1111111-1111-4111-8111-000000000001';
 const plantADeleted = 'c1111111-1111-4111-8111-000000000099';
 const plantB = 'c2222222-2222-4222-8222-000000000001';
+const tractorA = 'a9111111-1111-4111-8111-000000000001';
 const workA = 'd1111111-1111-4111-8111-000000000001';
 
 const as = async (who) => {
@@ -232,7 +233,7 @@ try {
   assert.equal(Number(summaryB.plantings.planted_acres), 50);
 
   const fieldsA = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL, NULL) AS r`,
+    `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL) AS r`,
   )).rows[0].r;
   const fieldIdsA = fieldsA.data.map((row) => row.id).sort();
   assert.deepEqual(fieldIdsA, [fieldA1, fieldA2, fieldA3].sort());
@@ -277,35 +278,56 @@ try {
   assert.equal(works.data[0].customer_billing_address, '1 County Road');
 
   const noGeom = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL, NULL) AS r`,
+    `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL) AS r`,
   )).rows[0].r;
   assert.equal(noGeom.data.every((row) => !('boundary' in row)), true);
 
   const withGeom = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', true, 100, NULL, NULL) AS r`,
+    `SELECT public.api_v1_get_fields('${farmA}', true, 100, NULL) AS r`,
   )).rows[0].r;
   const north = withGeom.data.find((row) => row.id === fieldA1);
   assert.equal(north.boundary.type, 'Polygon');
 
   const page1 = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', false, 2, NULL, NULL) AS r`,
+    `SELECT public.api_v1_get_fields('${farmA}', false, 2, NULL) AS r`,
   )).rows[0].r;
   assert.equal(page1.data.length, 2);
   assert.equal(page1.limit, 2);
   assert.equal(typeof page1.next_cursor, 'string');
   const page2 = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', false, 2, '${page1.next_cursor}', NULL) AS r`,
+    `SELECT public.api_v1_get_fields('${farmA}', false, 2, '${page1.next_cursor}') AS r`,
   )).rows[0].r;
   assert.equal(page2.data.length, 1);
   assert.equal(page2.next_cursor, null);
   const pagedIds = [...page1.data, ...page2.data].map((row) => row.id);
   assert.deepEqual([...pagedIds].sort(), [fieldA1, fieldA2, fieldA3].sort());
 
-  const since = (await db.query(
-    `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL, now() - interval '1 day') AS r`,
-  )).rows[0].r;
-  assert.equal(since.data.some((row) => row.id === fieldA1), false);
-  assert.equal(since.data.length, 2);
+  // updated_since: an edit moves a row into the window; tables without a
+  // server-kept updated_at refuse the filter instead of hiding edits.
+  await db.exec(`
+    INSERT INTO public.equipment (id, farm_id, kind, make, model, meter_unit, created_at, updated_at)
+    VALUES ('${tractorA}', '${farmA}', 'tractor', 'Deere', '8R', 'hours', now() - interval '10 days', now() - interval '10 days');
+  `);
+  const equipmentSince = async () => (await db.query(
+    `SELECT public.api_v1_list_resource('${farmA}', 'equipment', NULL, 100, NULL, now() - interval '1 day') AS r`,
+  )).rows[0].r.data.map((row) => row.id);
+  assert.deepEqual(await equipmentSince(), []);
+  await db.exec(`UPDATE public.equipment SET notes = 'new tires' WHERE id = '${tractorA}'`);
+  assert.deepEqual(await equipmentSince(), [tractorA]);
+
+  for (const resource of ['maintenance', 'cattle', 'county-assignments']) {
+    await db.query(`SELECT public.api_v1_list_resource('${farmA}', '${resource}', NULL, 10, NULL, now())`);
+  }
+  for (const resource of [
+    'plantings', 'harvests', 'sprays', 'custom-sprays', 'fertilizer', 'tillage', 'hay',
+    'grain-movements', 'bins', 'rainfall', 'recipes', 'seeds', 'fsa-tracts', 'work-requests',
+  ]) {
+    await expectReject(
+      () => db.query(`SELECT public.api_v1_list_resource('${farmA}', '${resource}', NULL, 10, NULL, now())`),
+      '0A000',
+      `updated_since on ${resource}`,
+    );
+  }
 
   // 8. Excluded tables and profiles.email
   for (const name of ['farm_subscriptions', 'farm_comps', 'profiles', 'county_boundaries', 'farm_api_keys', 'nope']) {
@@ -327,7 +349,7 @@ try {
   await db.exec('ROLLBACK');
 
   await db.exec('BEGIN');
-  await db.query(`SELECT public.api_v1_get_fields('${farmA}', false, 10, NULL, NULL)`);
+  await db.query(`SELECT public.api_v1_get_fields('${farmA}', false, 10, NULL)`);
   await assert.rejects(
     () => db.exec(`UPDATE public.fields SET name = 'hack' WHERE id = '${fieldA1}'`),
     /read-only transaction/,

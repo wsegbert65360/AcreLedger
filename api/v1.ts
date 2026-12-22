@@ -63,7 +63,6 @@ type ReadCall =
       p_include_geometry: boolean;
       p_limit: number;
       p_cursor: string | null;
-      p_updated_since: string | null;
     };
   }
   | {
@@ -97,7 +96,6 @@ function readCall(
         p_include_geometry: fields.includeGeometry,
         p_limit: fields.limit,
         p_cursor: fields.cursor,
-        p_updated_since: fields.updatedSince,
       },
     };
   }
@@ -237,7 +235,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     }
     fields = parsed.value;
   } else if (route.kind === 'resource') {
-    const parsed = parseListQuery(target.searchParams);
+    const parsed = parseListQuery(target.searchParams, route.supportsUpdatedSince);
     if (!parsed.ok) {
       send(res, method, 400, { error: parsed.error });
       return;

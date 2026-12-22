@@ -13,6 +13,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import {
   createFarmApiKey,
   getFarmApiKey,
@@ -22,10 +23,12 @@ import {
   type FarmApiKeyMetadata,
   type FarmApiKeyStatus,
 } from '@/lib/apiKeys';
+import { isNativePlatform } from '@/lib/native';
 import { useFarm } from '@/store/farmStore';
 
 const DEFAULT_LABEL = 'Read-Only API Key';
 const MAX_LABEL_LENGTH = 100;
+const OPENAPI_PATH = '/api/v1/openapi.json';
 const REVEAL_WARNING = 'Copy this key now. For security, it will not be shown again.';
 
 function formatTimestamp(value: string): string {
@@ -80,16 +83,18 @@ function KeyDetails({ apiKey }: { apiKey: FarmApiKeyMetadata }) {
 }
 
 function DeveloperReference() {
+  // The iOS app is served from the device, so a relative path would not reach the server.
+  const openApiUrl = isNativePlatform() ? `https://acreledger.app${OPENAPI_PATH}` : OPENAPI_PATH;
   return (
     <div className="space-y-2 border-t border-border/10 pt-4">
       <p className="font-mono text-xs leading-relaxed text-muted-foreground">
         GET-only. Authorization: Bearer {'<key>'}. Rate limits: 60 req/min, 2,000 req/day.
       </p>
       <a
-        href="/api/v1/openapi.json"
+        href={openApiUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+        className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
       >
         OpenAPI spec
       </a>
@@ -270,7 +275,7 @@ export default function ApiKeysManager() {
           {userId && !loading && !loadError && status && !status.is_pro && (
             <div className="space-y-4">
               <p className="text-sm text-foreground">
-                Read-only API keys require an active AcreLedger Pro plan (paid or complimentary).
+                {ENTITLEMENT_COPY.apiKeysLocked}
               </p>
               {activeKey && (
                 <div className="space-y-3 rounded-lg border border-border/40 p-3">
@@ -349,7 +354,7 @@ export default function ApiKeysManager() {
 
       {revealedKey && (
         <Dialog open onOpenChange={(open) => { if (!open) dismissReveal(); }}>
-          <DialogContent className="max-w-sm border-border bg-card">
+          <DialogContent onInteractOutside={(event) => event.preventDefault()} className="max-w-sm border-border bg-card">
             <DialogHeader>
               <DialogTitle className="text-foreground">Your new API key</DialogTitle>
               <DialogDescription className="text-sm font-medium text-destructive">

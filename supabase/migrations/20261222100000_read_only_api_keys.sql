@@ -730,8 +730,7 @@ CREATE OR REPLACE FUNCTION public.api_v1_get_fields(
   p_farm_id uuid,
   p_include_geometry boolean DEFAULT false,
   p_limit integer DEFAULT 100,
-  p_cursor text DEFAULT NULL,
-  p_updated_since timestamptz DEFAULT NULL
+  p_cursor text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -782,7 +781,6 @@ BEGIN
       FROM public.fields f
       WHERE f.farm_id = p_farm_id
         AND f.deleted_at IS NULL
-        AND (p_updated_since IS NULL OR f.created_at >= p_updated_since)
         AND (v_cursor_id IS NULL OR f.id > v_cursor_id)
       ORDER BY f.id
       LIMIT v_limit + 1
@@ -814,7 +812,6 @@ BEGIN
       FROM public.fields f
       WHERE f.farm_id = p_farm_id
         AND f.deleted_at IS NULL
-        AND (p_updated_since IS NULL OR f.created_at >= p_updated_since)
         AND (v_cursor_id IS NULL OR f.id > v_cursor_id)
       ORDER BY f.id
       LIMIT v_limit + 1
@@ -825,9 +822,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.api_v1_get_fields(uuid, boolean, integer, text, timestamptz)
+REVOKE ALL ON FUNCTION public.api_v1_get_fields(uuid, boolean, integer, text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.api_v1_get_fields(uuid, boolean, integer, text, timestamptz)
+GRANT EXECUTE ON FUNCTION public.api_v1_get_fields(uuid, boolean, integer, text)
   TO service_role;
 
 CREATE OR REPLACE FUNCTION public.api_v1_list_resource(
@@ -853,6 +850,14 @@ DECLARE
   v_union boolean;
 BEGIN
   SET LOCAL TRANSACTION READ ONLY;
+
+  -- Only these tables have an updated_at the server maintains on every edit.
+  -- Elsewhere the only timestamp is when the record was made, so a filter would
+  -- silently skip edited records. Refuse instead.
+  IF p_updated_since IS NOT NULL
+     AND p_resource NOT IN ('equipment', 'maintenance', 'cattle', 'county-assignments') THEN
+    RAISE EXCEPTION 'updated_since is not supported for this resource' USING ERRCODE = '0A000';
+  END IF;
 
   v_union := p_resource IN ('maintenance', 'cattle', 'rainfall', 'recipes', 'fsa-tracts');
 
@@ -890,7 +895,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -909,7 +913,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -934,7 +937,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -952,7 +954,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -969,7 +970,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.updated_at >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -986,7 +986,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -1003,7 +1002,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -1021,7 +1019,6 @@ BEGIN
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
         AND (p_season IS NULL OR x.season_year = p_season)
-        AND (p_updated_since IS NULL OR x.timestamp >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
@@ -1254,7 +1251,6 @@ BEGIN
           ) AS payload
         FROM public.farm_rainfall_slots s
         WHERE s.farm_id = p_farm_id
-          AND (p_updated_since IS NULL OR s.assigned_at >= p_updated_since)
         UNION ALL
         SELECT
           'farm_daily'::text,
@@ -1273,7 +1269,6 @@ BEGIN
           )
         FROM public.farm_rainfall_daily d
         WHERE d.farm_id = p_farm_id
-          AND (p_updated_since IS NULL OR d.last_updated_at >= p_updated_since)
         UNION ALL
         SELECT
           'field_daily'::text,
@@ -1293,7 +1288,6 @@ BEGIN
           ON f.id = fd.field_id
          AND f.farm_id = p_farm_id
          AND f.deleted_at IS NULL
-        WHERE (p_updated_since IS NULL OR fd.created_at >= p_updated_since)
       ) u
       WHERE v_cursor_type IS NULL
         OR (u.record_type, u.id) > (v_cursor_type, v_cursor_key)
@@ -1340,7 +1334,6 @@ BEGIN
         FROM public.fertilizer_recipes fr
         WHERE fr.farm_id = p_farm_id
           AND fr.deleted_at IS NULL
-          AND (p_updated_since IS NULL OR fr.created_at >= p_updated_since)
       ) u
       WHERE v_cursor_type IS NULL
         OR (u.record_type, u.id) > (v_cursor_type, v_cursor_id)
@@ -1383,7 +1376,6 @@ BEGIN
         FROM public.fsa_tract_imports t
         WHERE t.farm_id = p_farm_id
           AND t.deleted_at IS NULL
-          AND (p_updated_since IS NULL OR t.imported_at >= p_updated_since)
         UNION ALL
         SELECT
           'clu_assignment'::text,
@@ -1402,7 +1394,6 @@ BEGIN
         FROM public.field_clu_assignments a
         WHERE a.farm_id = p_farm_id
           AND a.deleted_at IS NULL
-          AND (p_updated_since IS NULL OR a.assigned_at >= p_updated_since)
       ) u
       WHERE v_cursor_type IS NULL
         OR (u.record_type, u.id) > (v_cursor_type, v_cursor_id)
@@ -1423,7 +1414,6 @@ BEGIN
       FROM public.work_requests x
       WHERE x.farm_id = p_farm_id
         AND x.deleted_at IS NULL
-        AND (p_updated_since IS NULL OR x.updated_at >= p_updated_since)
         AND (v_cursor_id IS NULL OR x.id > v_cursor_id)
       ORDER BY x.id
       LIMIT v_limit + 1
