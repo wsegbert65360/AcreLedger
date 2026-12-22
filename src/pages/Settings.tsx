@@ -20,6 +20,7 @@ import CattleToggle from '@/components/settings/CattleToggle';
 import SyncStatus from '@/components/settings/SyncStatus';
 import BackupManager from '@/components/settings/BackupManager';
 import SecurityManager from '@/components/settings/SecurityManager';
+import ApiKeysManager from '@/components/settings/ApiKeysManager';
 import AccountManager from '@/components/settings/AccountManager';
 import DevTools from '@/components/settings/DevTools';
 import VersionFooter from '@/components/VersionFooter';
@@ -156,6 +157,7 @@ export default function Settings() {
                 </div>
                 <div className="space-y-6">
                   <SecurityManager />
+                  <ApiKeysManager />
                 </div>
               </div>
             </AccordionContent>
