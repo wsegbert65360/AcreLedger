@@ -1405,9 +1405,9 @@ BEGIN
     SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb)
       INTO v_items
     FROM (
+      -- The customer_* contact columns are left out on purpose (owner decision).
       SELECT
         x.id, x.farm_id, x.request_number, x.status, x.created_at, x.updated_at,
-        x.customer_name, x.customer_phone, x.customer_billing_address,
         x.provider_name, x.provider_email, x.work_type, x.requested_completion_date,
         x.crop, x.crop_year, x.current_crop_stage, x.previous_crop, x.next_planned_crop,
         x.notes, x.products, x.fields, x.timestamp

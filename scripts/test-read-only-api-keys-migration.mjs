@@ -31,6 +31,7 @@ const plantA = 'c1111111-1111-4111-8111-000000000001';
 const plantADeleted = 'c1111111-1111-4111-8111-000000000099';
 const plantB = 'c2222222-2222-4222-8222-000000000001';
 const tractorA = 'a9111111-1111-4111-8111-000000000001';
+const workB = 'd2222222-2222-4222-8222-000000000001';
 const workA = 'd1111111-1111-4111-8111-000000000001';
 
 const as = async (who) => {
@@ -136,9 +137,23 @@ try {
       id, farm_id, request_number, customer_name, customer_phone, customer_billing_address, work_type, crop_year
     ) VALUES (
       '${workA}', '${farmA}', 'WR-1', 'Jane Farmer', '555-0100', '1 County Road', 'spraying', 2026
+    ), (
+      '${workB}', '${farmB}', 'WR-B', 'Farm B', NULL, NULL, 'spraying', 2026
     );
+    INSERT INTO public.harvest_records (
+      id, farm_id, field_id, field_name, destination, bushels, moisture_percent, landlord_split_percent, season_year
+    ) VALUES (
+      gen_random_uuid(), '${farmB}', '${fieldB1}', 'Other Field', 'town', 7, 15, 0, 2026
+    );
+    INSERT INTO public.equipment (id, farm_id, kind, make, model, meter_unit)
+      VALUES (gen_random_uuid(), '${farmB}', 'tractor', 'Case', 'B', 'hours');
+    INSERT INTO public.farm_rainfall_daily (farm_id, date_local, avg_rainfall_in)
+      VALUES ('${farmB}', '2026-06-01', 1);
+    INSERT INTO public.field_rainfall_daily (field_id, rain_date, rainfall_in)
+      VALUES ('${fieldA1}', '2026-06-01', 1), ('${fieldB1}', '2026-06-01', 2);
     INSERT INTO public.bins (id, farm_id, name, capacity) VALUES
-      ('f1111111-1111-4111-8111-000000000001', '${farmA}', 'Bin 1', 30000);
+      ('f1111111-1111-4111-8111-000000000001', '${farmA}', 'Bin 1', 30000),
+      (gen_random_uuid(), '${farmB}', 'Bin B', 1);
   `);
 
   const mgmt = ['get_farm_api_key()', 'create_farm_api_key()', 'regenerate_farm_api_key()', 'revoke_farm_api_key()'];
@@ -264,6 +279,18 @@ try {
     assert.equal(Array.isArray(listedResource.data), true, resource);
     assert.equal(listedResource.limit, 10, resource);
     assert.equal(listedResource.data.some((row) => row.farm_id && row.farm_id !== farmA), false, resource);
+    const text = JSON.stringify(listedResource);
+    assert.equal(text.includes(farmB) || text.includes(fieldB1), false, `${resource} leaks farm B`);
+  }
+
+  // Farm B's key opens farm B, and farm B's own rows are there to be seen.
+  assert.equal((await auth(createdB.key)).farm_id, farmB);
+  for (const resource of ['harvests', 'equipment', 'rainfall', 'work-requests', 'bins']) {
+    const own = (await db.query(
+      `SELECT public.api_v1_list_resource('${farmB}', '${resource}', NULL, 100, NULL, NULL) AS r`,
+    )).rows[0].r;
+    assert.equal(own.data.length > 0, true, `${resource} has farm B rows`);
+    assert.equal(JSON.stringify(own).includes(farmA), false, `${resource} leaks farm A`);
   }
 
   // 2. Soft-delete filtering already covered by summary/fields/plantings counts.
@@ -273,9 +300,9 @@ try {
     `SELECT public.api_v1_list_resource('${farmA}', 'work-requests', NULL, 100, NULL, NULL) AS r`,
   )).rows[0].r;
   assert.equal(works.data.length, 1);
-  assert.equal(works.data[0].customer_name, 'Jane Farmer');
-  assert.equal(works.data[0].customer_phone, '555-0100');
-  assert.equal(works.data[0].customer_billing_address, '1 County Road');
+  assert.equal(works.data[0].id, workA);
+  assert.deepEqual(Object.keys(works.data[0]).filter((name) => name.startsWith('customer')), []);
+  assert.doesNotMatch(JSON.stringify(works), /Jane Farmer|555-0100|County Road/);
 
   const noGeom = (await db.query(
     `SELECT public.api_v1_get_fields('${farmA}', false, 100, NULL) AS r`,

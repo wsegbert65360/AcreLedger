@@ -394,7 +394,7 @@ export const API_V1_RESOURCES = [
     tables: ['work_requests'],
     supportsSeason: false,
     supportsUpdatedSince: false,
-    description: 'Work requests. Rows include a crop year, and the list is not filtered by season.',
+    description: 'Work requests, without the customer contact columns. Rows include a crop year, and the list is not filtered by season.',
   },
   {
     slug: 'county-assignments',
