@@ -29,7 +29,7 @@ import { useFarm } from '@/store/farmStore';
 const DEFAULT_LABEL = 'Read-Only API Key';
 const MAX_LABEL_LENGTH = 100;
 const OPENAPI_PATH = '/api/v1/openapi.json';
-const REVEAL_WARNING = 'Copy this key now. For security, it will not be shown again.';
+const REVEAL_WARNING = "Copy this key now. You won't be able to see it again. If you lose it, replace it with a new one.";
 
 function formatTimestamp(value: string): string {
   const date = new Date(value);
@@ -96,7 +96,7 @@ function DeveloperReference() {
         rel="noopener noreferrer"
         className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
       >
-        OpenAPI spec
+        Setup guide for programmers
       </a>
     </div>
   );
@@ -139,7 +139,7 @@ export default function ApiKeysManager() {
       .catch((error: unknown) => {
         if (cancelled) return;
         console.error('Failed to load farm API key', error);
-        setLoadError('Could not load API key status. Please try again.');
+        setLoadError('Could not check your key. Please try again.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -178,7 +178,7 @@ export default function ApiKeysManager() {
       applyCreatedKey(created);
     } catch (error) {
       console.error('Failed to create API key', error);
-      toast.error('Could not create the API key. Please try again.');
+      toast.error('Could not create the key. Please try again.');
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -195,7 +195,7 @@ export default function ApiKeysManager() {
       setConfirmRegenerate(false);
     } catch (error) {
       console.error('Failed to regenerate API key', error);
-      toast.error('Could not regenerate the API key. Please try again.');
+      toast.error('Could not replace the key. Please try again.');
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -211,10 +211,10 @@ export default function ApiKeysManager() {
       setStatus((current) => (current ? { ...current, active_key: null } : current));
       setRevealedKey(null);
       setConfirmRevoke(false);
-      toast.success('API key revoked.');
+      toast.success('Key shut off.');
     } catch (error) {
       console.error('Failed to revoke API key', error);
-      toast.error('Could not revoke the API key. Please try again.');
+      toast.error('Could not shut off the key. Please try again.');
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -228,10 +228,10 @@ export default function ApiKeysManager() {
         throw new Error('Clipboard is unavailable');
       }
       await navigator.clipboard.writeText(revealedKey);
-      toast.success('API key copied.');
+      toast.success('Key copied.');
     } catch (error) {
       console.error('Failed to copy API key', error);
-      toast.error('Could not copy the API key. Select it and copy manually.');
+      toast.error('Could not copy the key. Select it and copy it yourself.');
     }
   };
 
@@ -242,7 +242,7 @@ export default function ApiKeysManager() {
           <CardTitle className="flex items-center justify-between gap-2 text-lg text-foreground">
             <span className="flex items-center gap-2">
               <KeyRound size={18} className="text-primary" aria-hidden="true" />
-              API Keys
+              Share your records with another program
             </span>
             {showProBadge && (
               <Badge variant="outline" className="rounded-full font-medium">Pro</Badge>
@@ -250,12 +250,18 @@ export default function ApiKeysManager() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p className="text-sm text-foreground">
+            A key lets another program, like your accountant's or crop advisor's software, read your farm's records. It can't change anything.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Treat it like a password. Anyone who has it can see your records, so only give it to someone you trust. You can shut it off here any time.
+          </p>
           {!userId && (
-            <p className="text-sm text-muted-foreground">Sign in to manage read-only API keys.</p>
+            <p className="text-sm text-muted-foreground">Sign in to manage your key.</p>
           )}
 
           {userId && loading && (
-            <p className="text-sm text-muted-foreground">Loading API key…</p>
+            <p className="text-sm text-muted-foreground">Loading your key…</p>
           )}
 
           {userId && !loading && loadError && (
@@ -280,7 +286,7 @@ export default function ApiKeysManager() {
               {activeKey && (
                 <div className="space-y-3 rounded-lg border border-border/40 p-3">
                   <p className="text-sm text-muted-foreground">
-                    This farm still has an active key from a previous Pro plan. Revoke it to stop access.
+                    This farm still has an active key from a previous Pro plan. Shut it off to stop access.
                   </p>
                   <KeyDetails apiKey={activeKey} />
                   <Button
@@ -290,7 +296,7 @@ export default function ApiKeysManager() {
                     onClick={() => setConfirmRevoke(true)}
                   >
                     <Trash2 size={16} aria-hidden="true" />
-                    Revoke
+                    Shut off key
                   </Button>
                 </div>
               )}
@@ -317,7 +323,7 @@ export default function ApiKeysManager() {
                 <p className="text-xs text-muted-foreground">Optional. Up to 100 characters.</p>
               </div>
               <Button type="submit" className="w-full" disabled={busy}>
-                {busy ? 'Creating…' : 'Create API Key'}
+                {busy ? 'Creating…' : 'Create key'}
               </Button>
             </form>
           )}
@@ -333,7 +339,7 @@ export default function ApiKeysManager() {
                   onClick={() => setConfirmRegenerate(true)}
                 >
                   <RefreshCw size={16} aria-hidden="true" />
-                  Regenerate
+                  Replace key
                 </Button>
                 <Button
                   type="button"
@@ -342,7 +348,7 @@ export default function ApiKeysManager() {
                   onClick={() => setConfirmRevoke(true)}
                 >
                   <Trash2 size={16} aria-hidden="true" />
-                  Revoke
+                  Shut off key
                 </Button>
               </div>
             </div>
@@ -356,7 +362,7 @@ export default function ApiKeysManager() {
         <Dialog open onOpenChange={(open) => { if (!open) dismissReveal(); }}>
           <DialogContent onInteractOutside={(event) => event.preventDefault()} className="max-w-sm border-border bg-card">
             <DialogHeader>
-              <DialogTitle className="text-foreground">Your new API key</DialogTitle>
+              <DialogTitle className="text-foreground">Your new key</DialogTitle>
               <DialogDescription className="text-sm font-medium text-destructive">
                 {REVEAL_WARNING}
               </DialogDescription>
@@ -383,9 +389,9 @@ export default function ApiKeysManager() {
       <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
         <AlertDialogContent className="max-w-sm border-destructive/30 bg-card">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-foreground">Regenerate API key?</AlertDialogTitle>
+            <AlertDialogTitle className="text-foreground">Replace this key?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Regenerating immediately revokes the current key and issues a new one. Any integration using the current key will stop working.
+              The old key stops working right away. Any program using it will need the new one.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -398,7 +404,7 @@ export default function ApiKeysManager() {
                 void handleRegenerate();
               }}
             >
-              {busy ? 'Regenerating…' : 'Regenerate key'}
+              {busy ? 'Replacing…' : 'Replace key'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -407,9 +413,9 @@ export default function ApiKeysManager() {
       <AlertDialog open={confirmRevoke} onOpenChange={setConfirmRevoke}>
         <AlertDialogContent className="max-w-sm border-destructive/30 bg-card">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-foreground">Revoke API key?</AlertDialogTitle>
+            <AlertDialogTitle className="text-foreground">Shut off this key?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Revoking immediately stops any integration using this key.
+              Any program using this key will stop getting your records right away.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -422,7 +428,7 @@ export default function ApiKeysManager() {
                 void handleRevoke();
               }}
             >
-              {busy ? 'Revoking…' : 'Revoke key'}
+              {busy ? 'Shutting off…' : 'Shut off key'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

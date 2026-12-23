@@ -96,18 +96,18 @@ describe('ApiKeysManager', () => {
 
     expect(await screen.findByText('API keys are part of Pro.')).toBeInTheDocument();
     expect(screen.getByText('Pro')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /create api key/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^regenerate$/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('href', '/api/v1/openapi.json');
-    expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: 'OpenAPI spec' })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('button', { name: /^create key$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^replace key$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Setup guide for programmers' })).toHaveAttribute('href', '/api/v1/openapi.json');
+    expect(screen.getByRole('link', { name: 'Setup guide for programmers' })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: 'Setup guide for programmers' })).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('links to the website copy of the spec inside the native app', async () => {
     native.isNativePlatform.mockReturnValue(true);
     api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
     render(<ApiKeysManager />);
-    expect(await screen.findByRole('link', { name: 'OpenAPI spec' }))
+    expect(await screen.findByRole('link', { name: 'Setup guide for programmers' }))
       .toHaveAttribute('href', 'https://www.acreledger.app/api/v1/openapi.json');
   });
 
@@ -115,7 +115,7 @@ describe('ApiKeysManager', () => {
     api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
     api.createFarmApiKey.mockResolvedValue(CREATED_KEY);
     render(<ApiKeysManager />);
-    fireEvent.click(await screen.findByRole('button', { name: /create api key/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^create key$/i }));
     expect(await screen.findByTestId('revealed-api-key')).toBeInTheDocument();
     await new Promise((done) => { setTimeout(done, 0); });
 
@@ -132,16 +132,16 @@ describe('ApiKeysManager', () => {
 
     expect(await screen.findByText(EXISTING_KEY.key_prefix)).toBeInTheDocument();
     expect(screen.getByText('Never used')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /create api key/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^regenerate$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^create key$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^replace key$/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^revoke$/i }));
-    expect(screen.getByText(/immediately stops any integration using this key/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^revoke key$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^shut off key$/i }));
+    expect(screen.getByText('Any program using this key will stop getting your records right away.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^shut off key$/i }));
 
     await waitFor(() => expect(api.revokeFarmApiKey).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByText(EXISTING_KEY.key_prefix)).not.toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: /create api key/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^create key$/i })).not.toBeInTheDocument();
     expect(screen.getByText('API keys are part of Pro.')).toBeInTheDocument();
   });
 
@@ -160,17 +160,17 @@ describe('ApiKeysManager', () => {
     expect(labelInput).toHaveValue('Read-Only API Key');
     expect(labelInput).toHaveAttribute('maxlength', '100');
     fireEvent.change(labelInput, { target: { value: 'Harvest feed' } });
-    fireEvent.click(screen.getByRole('button', { name: /create api key/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^create key$/i }));
 
     expect(await screen.findByTestId('revealed-api-key')).toHaveTextContent(CREATED_KEY.key);
-    expect(screen.getByText('Copy this key now. For security, it will not be shown again.')).toBeInTheDocument();
+    expect(screen.getByText("Copy this key now. You won't be able to see it again. If you lose it, replace it with a new one.")).toBeInTheDocument();
     expect(screen.getByText(/GET-only/)).toBeInTheDocument();
     expect(screen.getByText(/Authorization: Bearer <key>/)).toBeInTheDocument();
     expect(screen.getByText(/60 req\/min, 2,000 req\/day/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^copy$/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(CREATED_KEY.key));
-    expect(toastMocks.success).toHaveBeenCalledWith('API key copied.');
+    expect(toastMocks.success).toHaveBeenCalledWith('Key copied.');
 
     fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
 
@@ -189,9 +189,9 @@ describe('ApiKeysManager', () => {
     render(<ApiKeysManager />);
 
     expect(await screen.findByText(EXISTING_KEY.key_prefix)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^regenerate$/i }));
-    expect(screen.getByText(/immediately revokes the current key and issues a new one/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^regenerate key$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^replace key$/i }));
+    expect(screen.getByText('The old key stops working right away. Any program using it will need the new one.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^replace key$/i }));
 
     expect(await screen.findByTestId('revealed-api-key')).toHaveTextContent(REGENERATED_KEY.key);
     expect(api.regenerateFarmApiKey).toHaveBeenCalledOnce();
@@ -212,14 +212,14 @@ describe('ApiKeysManager', () => {
     render(<ApiKeysManager />);
 
     expect(await screen.findByText(EXISTING_KEY.key_prefix)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^revoke$/i }));
-    expect(screen.getByText(/immediately stops any integration using this key/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^revoke key$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^shut off key$/i }));
+    expect(screen.getByText('Any program using this key will stop getting your records right away.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^shut off key$/i }));
 
-    expect(await screen.findByRole('button', { name: /create api key/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^create key$/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Label')).toBeInTheDocument();
     expect(screen.queryByText(EXISTING_KEY.key_prefix)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^regenerate$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^replace key$/i })).not.toBeInTheDocument();
     expect(api.revokeFarmApiKey).toHaveBeenCalledOnce();
   });
 });
