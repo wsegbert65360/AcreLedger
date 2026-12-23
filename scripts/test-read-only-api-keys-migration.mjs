@@ -33,6 +33,10 @@ const plantB = 'c2222222-2222-4222-8222-000000000001';
 const tractorA = 'a9111111-1111-4111-8111-000000000001';
 const workB = 'd2222222-2222-4222-8222-000000000001';
 const workA = 'd1111111-1111-4111-8111-000000000001';
+const sprayA1 = 'aa111111-1111-4111-8111-000000000001';
+const sprayA2 = 'aa111111-1111-4111-8111-000000000002';
+const sprayADeleted = 'aa111111-1111-4111-8111-000000000099';
+const sprayB = 'bb222222-2222-4222-8222-000000000001';
 
 const as = async (who) => {
   await db.exec('RESET ROLE');
@@ -156,6 +160,22 @@ try {
       (gen_random_uuid(), '${farmB}', 'Bin B', 1);
   `);
 
+  // Match production spray_records: application_rate and rate_unit exist only
+  // in the reconstructed baseline, which was never applied to production.
+  await db.exec(`
+    ALTER TABLE public.spray_records
+      DROP COLUMN IF EXISTS application_rate,
+      DROP COLUMN IF EXISTS rate_unit;
+    INSERT INTO public.spray_records (
+      id, farm_id, field_id, field_name, products, wind_speed, temperature, spray_date, season_year
+    ) VALUES
+      ('${sprayA1}', '${farmA}', '${fieldA1}', 'North 40', '[{"product":"Liberty"}]'::jsonb, 8, 72, '2026-05-01', 2026),
+      ('${sprayA2}', '${farmA}', '${fieldA2}', 'South 20', '[{"product":"Roundup"}]'::jsonb, 6, 70, '2026-05-02', 2026),
+      ('${sprayADeleted}', '${farmA}', '${fieldA3}', 'East 10', '[{"product":"old"}]'::jsonb, 5, 68, '2026-04-01', 2026),
+      ('${sprayB}', '${farmB}', '${fieldB1}', 'Other Field', '[{"product":"B"}]'::jsonb, 4, 65, '2026-05-03', 2026);
+    UPDATE public.spray_records SET deleted_at = now() WHERE id = '${sprayADeleted}';
+  `);
+
   const mgmt = ['get_farm_api_key()', 'create_farm_api_key()', 'regenerate_farm_api_key()', 'revoke_farm_api_key()'];
 
   // 3. Non-owner rejection
@@ -267,6 +287,46 @@ try {
   )).rows[0].r;
   assert.equal(plantingsB.data.length, 1);
   assert.equal(plantingsB.data[0].id, plantB);
+
+  // Production spray_records has no application_rate/rate_unit; listing with
+  // limit=2 must succeed and omit those keys (the live 500).
+  const sprayFnDef = (await db.query(
+    `SELECT pg_get_functiondef('public.api_v1_list_resource(uuid, text, integer, integer, text, timestamptz)'::regprocedure) AS d`,
+  )).rows[0].d;
+  assert.equal(sprayFnDef.includes('application_rate'), false, 'function omits application_rate');
+  assert.equal(sprayFnDef.includes('x.rate_unit'), false, 'function omits x.rate_unit');
+
+  const spraysA = (await db.query(
+    `SELECT public.api_v1_list_resource('${farmA}', 'sprays', NULL, 2, NULL, NULL) AS r`,
+  )).rows[0].r;
+  assert.equal(spraysA.data.length, 2);
+  assert.equal(spraysA.limit, 2);
+  const sprayIdsA = spraysA.data.map((row) => row.id).sort();
+  assert.deepEqual(sprayIdsA, [sprayA1, sprayA2].sort());
+  assert.equal(spraysA.data.some((row) => row.id === sprayADeleted), false);
+  assert.equal(spraysA.data.some((row) => row.id === sprayB), false);
+  for (const row of spraysA.data) {
+    assert.equal('application_rate' in row, false, 'no application_rate key');
+    assert.equal('rate_unit' in row, false, 'no rate_unit key');
+    assert.equal('products' in row, true);
+    assert.equal('water_rate' in row, true);
+    assert.equal('pic' in row, true);
+  }
+
+  const spraysPage1 = (await db.query(
+    `SELECT public.api_v1_list_resource('${farmA}', 'sprays', NULL, 1, NULL, NULL) AS r`,
+  )).rows[0].r;
+  assert.equal(spraysPage1.data.length, 1);
+  assert.equal(typeof spraysPage1.next_cursor, 'string');
+  assert.notEqual(spraysPage1.next_cursor, null);
+  const spraysPage2 = (await db.query(
+    `SELECT public.api_v1_list_resource('${farmA}', 'sprays', NULL, 1, '${spraysPage1.next_cursor}', NULL) AS r`,
+  )).rows[0].r;
+  assert.equal(spraysPage2.data.length, 1);
+  const pagedSprayIds = [...spraysPage1.data, ...spraysPage2.data].map((row) => row.id).sort();
+  assert.deepEqual(pagedSprayIds, [sprayA1, sprayA2].sort());
+  assert.equal(pagedSprayIds.includes(sprayADeleted), false);
+  assert.equal(pagedSprayIds.includes(sprayB), false);
 
   for (const resource of [
     'plantings', 'harvests', 'sprays', 'custom-sprays', 'fertilizer', 'tillage', 'hay',
