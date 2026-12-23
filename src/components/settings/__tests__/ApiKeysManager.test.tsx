@@ -108,7 +108,7 @@ describe('ApiKeysManager', () => {
     api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
     render(<ApiKeysManager />);
     expect(await screen.findByRole('link', { name: 'OpenAPI spec' }))
-      .toHaveAttribute('href', 'https://acreledger.app/api/v1/openapi.json');
+      .toHaveAttribute('href', 'https://www.acreledger.app/api/v1/openapi.json');
   });
 
   it('keeps the new key on screen when the farmer taps outside the dialog', async () => {

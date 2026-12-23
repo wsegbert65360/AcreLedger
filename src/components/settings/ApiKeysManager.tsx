@@ -84,7 +84,7 @@ function KeyDetails({ apiKey }: { apiKey: FarmApiKeyMetadata }) {
 
 function DeveloperReference() {
   // The iOS app is served from the device, so a relative path would not reach the server.
-  const openApiUrl = isNativePlatform() ? `https://acreledger.app${OPENAPI_PATH}` : OPENAPI_PATH;
+  const openApiUrl = isNativePlatform() ? `https://www.acreledger.app${OPENAPI_PATH}` : OPENAPI_PATH;
   return (
     <div className="space-y-2 border-t border-border/10 pt-4">
       <p className="font-mono text-xs leading-relaxed text-muted-foreground">

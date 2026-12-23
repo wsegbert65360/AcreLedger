@@ -163,7 +163,7 @@ describe('read-only API v1', () => {
       expect(spec.info.description).toMatch(/read-only/i);
       expect(spec.info.description).toMatch(/60/);
       expect(spec.info.description).toMatch(/2,000/);
-      expect(spec.servers).toEqual([{ url: 'https://acreledger.app' }]);
+      expect(spec.servers).toEqual([{ url: 'https://www.acreledger.app' }]);
       expect(spec.components.securitySchemes.bearerAuth).toMatchObject({
         type: 'http',
         scheme: 'bearer',

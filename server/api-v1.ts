@@ -425,7 +425,8 @@ export function buildOpenApiDocument(): {
         'Pass an ISO 8601 date-time for updated_since. Encode a timezone plus sign as %2B.',
       ].join(' '),
     },
-    servers: [{ url: 'https://acreledger.app' }],
+    // Use www: the bare domain redirects there, and HTTP clients drop the Authorization header on a cross-host redirect.
+    servers: [{ url: 'https://www.acreledger.app' }],
     security: [{ bearerAuth: [] }],
     components: {
       securitySchemes: {
