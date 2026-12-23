@@ -8,7 +8,7 @@ Owner-only, Pro-only, `GET`/`HEAD` only. Code: `api/v1.ts`, `server/api-v1.ts`, 
 
 - One active key per farm. Only the SHA-256 hash is stored; the full key is shown once. Revoke is soft (`revoked_at`).
 - The key stops working when its owner loses the owner role or the farm leaves Pro. The owner can still revoke it on Free.
-- `api/v1.ts` calls the `api_v1_*` `SECURITY DEFINER` functions only. Never read a farm table directly there. Those functions are granted to `service_role` only, and each lists its columns explicitly.
+- `api/v1.ts` calls the `api_v1_*` `SECURITY DEFINER` functions only. Never read a farm table directly there. Those functions are granted to `service_role` only, and each lists its columns explicitly. Sprays omits legacy `application_rate`/`rate_unit` because production `spray_records` lacks them.
 - `updated_since` works only on resources with `supportsUpdatedSince` (equipment, maintenance, cattle, county-assignments), whose `updated_at` a trigger maintains. Every other path returns 400, because `created_at` or `timestamp` would silently hide edits. Before adding one, give its tables an `updated_at` trigger, then change the flag and the list in `api_v1_list_resource` together.
 - A key reads its own farm only: the farm id comes from the key, never from the caller. `work-requests` leaves out the `customer_*` columns (owner decision, 2026-12-22); do not add them back.
 - The `api_keys_private` tables are never in a customer backup or tenant bundle. Tenant deletion removes `request_log` and `rate_limits`, then `farm_api_keys`, then the farm.
