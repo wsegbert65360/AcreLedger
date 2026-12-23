@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
-// Disposable PGlite: 20261222100000_read_only_api_keys.sql.
+// Disposable PGlite: 20261223021643_read_only_api_keys.sql.
 // Owner-only hashed keys, Pro gate, 1-active-key, soft-revoke, rate limits,
 // read-only data RPCs, and no client access to api_keys_private.
 const root = resolve(import.meta.dirname, '..');
