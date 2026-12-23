@@ -32,6 +32,9 @@ export const ENTITLEMENT_COPY = {
   binsLockedTitle: 'Grain bins and bin inventory are part of Pro.',
   proExistingRecordsBody: 'Anything you already saved stays here, and you can always export it.',
 
+  // Read-only API keys (server-gated Pro). PR #124, December 2026.
+  apiKeysLocked: 'API keys are part of Pro.',
+
   // Sync queue (change refused for plan reasons, parked on the device)
   syncParkedTitle: 'Saved on this device. You need Pro to sync this change.',
   syncParkedBody: 'Open Settings to export or discard it. Nothing was deleted.',

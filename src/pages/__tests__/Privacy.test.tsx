@@ -46,7 +46,7 @@ describe('Privacy', () => {
 
   it('publishes the approved date without draft or internal notes', () => {
     const { container } = renderPrivacy();
-    expect(screen.getByText('Last updated: November 15, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Last updated: December 22, 2026')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/DRAFT|internal|GST|set the final date|Source notes/i);
   });
 
@@ -57,6 +57,13 @@ describe('Privacy', () => {
     expect(screen.getByRole('cell', { name: 'Google Fonts' })).toBeInTheDocument();
     expect(container).toHaveTextContent('That provider may log your question and records, or use them to improve its AI models.');
   });
+  it('says what an API key can read and that the owner can shut it off', () => {
+    const { container } = renderPrivacy();
+    expect(container).toHaveTextContent('We share data only with the services above or with anyone you give an API key,');
+    expect(container).toHaveTextContent("a farm owner can create a key that lets another program read that farm's records.");
+    expect(container).toHaveTextContent('You can shut it off at any time in Settings');
+  });
+
   it('says photos are not part of this version and has no trial or read-only wording', () => {
     const { container } = renderPrivacy();
     expect(container).toHaveTextContent('This version does not include photos.');

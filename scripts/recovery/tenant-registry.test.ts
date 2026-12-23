@@ -47,9 +47,23 @@ const KNOWN_FARM_OWNED = [
   "ai_assistant_private.rate_limits",
   "ai_assistant_private.turns",
   "weather_proxy_private.rate_limits",
+  "api_keys_private.farm_api_keys",
+  "api_keys_private.request_log",
+  "api_keys_private.rate_limits",
 ];
 
 describe("tenant registry", () => {
+  it("never bundles API keys and deletes their children first", () => {
+    const entries = TENANT_REGISTRY.filter((entry) => entry.schema === "api_keys_private");
+    expect(entries).toHaveLength(3);
+    const parent = entries.find((entry) => entry.table === "farm_api_keys");
+    for (const entry of entries) {
+      expect(entry.includeInTenantBundle).toBe(false);
+      expect(entry.excludeFromApply).toBe(true);
+      if (entry !== parent) expect(entry.restoreOrder).toBeGreaterThan(parent?.restoreOrder ?? Infinity);
+    }
+  });
+
   it("covers every current farm-owned and operational table", () => {
     const keys = new Set(TENANT_REGISTRY.map((entry) => `${entry.schema}.${entry.table}`));
     for (const key of KNOWN_FARM_OWNED) {

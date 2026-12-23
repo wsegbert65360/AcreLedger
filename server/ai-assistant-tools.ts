@@ -53,6 +53,21 @@ export const FARM_ENTITY_NAMES = [
 
 export type FarmEntityName = typeof FARM_ENTITY_NAMES[number];
 
+/**
+ * Ask the Book only reads `FARM_ENTITY_NAMES` (cattle stays out on purpose).
+ * The shared registry also covers the cattle, county, and rainfall tables the
+ * read-only API exposes.
+ */
+export type FarmCatalogEntityName =
+  | FarmEntityName
+  | 'cattle_groups'
+  | 'cattle_moves'
+  | 'cattle_events'
+  | 'cattle_treatments'
+  | 'county_assignments'
+  | 'farm_rainfall_slots'
+  | 'field_rainfall_daily';
+
 type FarmScope = 'farm_id' | 'farm_primary_key' | 'field_relation';
 
 interface FarmEntitySpec {
@@ -71,7 +86,7 @@ interface FarmEntitySpec {
   groupFields: readonly string[];
 }
 
-const FARM_ENTITY_REGISTRY: Record<FarmEntityName, FarmEntitySpec> = {
+export const FARM_ENTITY_REGISTRY: Record<FarmCatalogEntityName, FarmEntitySpec> = {
   farm: {
     table: 'farms', label: 'farm details', farmScope: 'farm_primary_key', softDelete: false,
     // Explicit columns: trial and future billing columns never reach the model.
@@ -204,7 +219,191 @@ const FARM_ENTITY_REGISTRY: Record<FarmEntityName, FarmEntitySpec> = {
     numericFields: ['avg_rainfall_in', 'max_rainfall_in', 'min_rainfall_in', 'max_hourly_in', 'fields_count'],
     groupFields: ['date_local'],
   },
+  // Not part of FARM_ENTITY_NAMES: Ask the Book must not read cattle.
+  cattle_groups: {
+    table: 'cattle_groups', label: 'cattle herds', farmScope: 'farm_id', softDelete: true,
+    fieldIdColumn: 'current_field_id', dateColumn: 'current_since', orderColumn: 'id',
+    numericFields: ['head_count', 'cows', 'heifers', 'bulls', 'calves', 'steers', 'stockers'],
+    groupFields: ['name', 'class', 'current_field_id'],
+  },
+  cattle_moves: {
+    table: 'cattle_moves', label: 'cattle moves', farmScope: 'farm_id', softDelete: true,
+    fieldIdColumn: 'field_id', dateColumn: 'moved_on', orderColumn: 'id',
+    numericFields: ['head_count'], groupFields: ['group_id', 'field_id'],
+  },
+  cattle_events: {
+    table: 'cattle_events', label: 'cattle events', farmScope: 'farm_id', softDelete: true,
+    dateColumn: 'event_date', orderColumn: 'id',
+    numericFields: ['head_delta', 'class_head', 'bred_count', 'open_count', 'not_checked_count', 'exposed_count', 'head_weaned', 'avg_weight'],
+    groupFields: ['group_id', 'event_type', 'reason', 'cattle_class', 'to_class'],
+  },
+  cattle_treatments: {
+    table: 'cattle_treatments', label: 'cattle treatments', farmScope: 'farm_id', softDelete: true,
+    dateColumn: 'treated_on', orderColumn: 'id',
+    numericFields: ['head_treated', 'dose', 'withdrawal_days'],
+    groupFields: ['group_id', 'product', 'kind', 'cattle_class', 'route', 'dose_unit'],
+  },
+  county_assignments: {
+    table: 'county_assignments', label: 'county assignments', farmScope: 'farm_id', softDelete: true,
+    fieldIdColumn: 'field_id', dateColumn: 'updated_at', dateTimeColumn: true, orderColumn: 'id',
+    numericFields: ['mapped_acres', 'proportion', 'manual_acres'],
+    groupFields: ['subject_type', 'county_fips', 'county_name', 'state_abbr', 'method', 'review_status'],
+  },
+  farm_rainfall_slots: {
+    table: 'farm_rainfall_slots', label: 'locked rainfall slots', farmScope: 'farm_id', softDelete: false,
+    fieldIdColumn: 'field_id', dateColumn: 'assigned_at', dateTimeColumn: true, orderColumn: 'slot',
+    numericFields: ['slot'], groupFields: ['slot', 'field_id'],
+  },
+  field_rainfall_daily: {
+    table: 'field_rainfall_daily', label: 'daily field rainfall', farmScope: 'field_relation', softDelete: false,
+    fieldIdColumn: 'field_id', dateColumn: 'rain_date', orderColumn: 'rain_date',
+    listSelect: '*, fields!inner(name, farm_id)',
+    numericFields: ['rainfall_in'], groupFields: ['field_id', 'source', 'finalized'],
+  },
 };
+
+export interface ApiV1Resource {
+  readonly slug: string;
+  readonly tables: readonly string[];
+  readonly supportsSeason: boolean;
+  readonly supportsUpdatedSince: boolean;
+  readonly description: string;
+}
+
+/**
+ * `/api/v1/:resource` slugs. `supportsSeason` is true only when
+ * `api_v1_list_resource` filters rows on `p_season`.
+ * `supportsUpdatedSince` is true only when a database trigger maintains
+ * `updated_at` on every edit of the resource's tables.
+ */
+export const API_V1_RESOURCES = [
+  {
+    slug: 'plantings',
+    tables: ['plant_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Planting records.',
+  },
+  {
+    slug: 'harvests',
+    tables: ['harvest_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Grain harvest records.',
+  },
+  {
+    slug: 'sprays',
+    tables: ['spray_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Full spray application records.',
+  },
+  {
+    slug: 'custom-sprays',
+    tables: ['custom_spray_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Outside-party custom spray records.',
+  },
+  {
+    slug: 'fertilizer',
+    tables: ['fertilizer_applications'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Fertilizer applications.',
+  },
+  {
+    slug: 'tillage',
+    tables: ['tillage_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Tillage records.',
+  },
+  {
+    slug: 'hay',
+    tables: ['hay_harvest_records'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Hay harvest records.',
+  },
+  {
+    slug: 'grain-movements',
+    tables: ['grain_movements'],
+    supportsSeason: true,
+    supportsUpdatedSince: false,
+    description: 'Grain movements and sales.',
+  },
+  {
+    slug: 'bins',
+    tables: ['bins'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'Grain bins.',
+  },
+  {
+    slug: 'equipment',
+    tables: ['equipment'],
+    supportsSeason: false,
+    supportsUpdatedSince: true,
+    description: 'Farm equipment.',
+  },
+  {
+    slug: 'maintenance',
+    tables: ['maintenance_schedules', 'maintenance_logs'],
+    supportsSeason: false,
+    supportsUpdatedSince: true,
+    description: 'Equipment maintenance schedules and service logs.',
+  },
+  {
+    slug: 'cattle',
+    tables: ['cattle_groups', 'cattle_moves', 'cattle_events', 'cattle_treatments'],
+    supportsSeason: false,
+    supportsUpdatedSince: true,
+    description: 'Cattle herds, moves, events, and treatments.',
+  },
+  {
+    slug: 'rainfall',
+    tables: ['farm_rainfall_slots', 'farm_rainfall_daily', 'field_rainfall_daily'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'Rainfall slots, farm daily totals, and field daily totals.',
+  },
+  {
+    slug: 'recipes',
+    tables: ['spray_recipes', 'fertilizer_recipes'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'Spray recipes and fertilizer recipes.',
+  },
+  {
+    slug: 'seeds',
+    tables: ['saved_seeds'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'Saved seed library. Rows include a year, and the list is not filtered by season.',
+  },
+  {
+    slug: 'fsa-tracts',
+    tables: ['fsa_tract_imports', 'field_clu_assignments'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'FSA tract imports and field CLU assignments.',
+  },
+  {
+    slug: 'work-requests',
+    tables: ['work_requests'],
+    supportsSeason: false,
+    supportsUpdatedSince: false,
+    description: 'Work requests, without the customer contact columns. Rows include a crop year, and the list is not filtered by season.',
+  },
+  {
+    slug: 'county-assignments',
+    tables: ['county_assignments'],
+    supportsSeason: false,
+    supportsUpdatedSince: true,
+    description: 'County acreage assignments.',
+  },
+] as const satisfies readonly ApiV1Resource[];
 
 const AGGREGATE_FIELD_GUIDE = FARM_ENTITY_NAMES
   .filter(entity => FARM_ENTITY_REGISTRY[entity].numericFields.length > 0)
