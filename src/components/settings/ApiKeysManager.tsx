@@ -29,6 +29,8 @@ import { useFarm } from '@/store/farmStore';
 const DEFAULT_LABEL = 'Read-Only API Key';
 const MAX_LABEL_LENGTH = 100;
 const OPENAPI_PATH = '/api/v1/openapi.json';
+// Keep the www: the bare domain redirects, and many programs drop the key on a redirect.
+const API_ADDRESS = 'https://www.acreledger.app/api/v1';
 const REVEAL_WARNING = "Copy this key now. You won't be able to see it again. If you lose it, replace it with a new one.";
 
 function formatTimestamp(value: string): string {
@@ -79,6 +81,31 @@ function KeyDetails({ apiKey }: { apiKey: FarmApiKeyMetadata }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+function ApiAddress({ onCopy }: { onCopy: () => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">API address</p>
+      <div className="flex items-center gap-2">
+        <code
+          data-testid="api-address"
+          className="block min-w-0 flex-1 select-all break-all rounded-md border border-input bg-muted px-3 py-3 font-mono text-sm text-foreground"
+        >
+          {API_ADDRESS}
+        </code>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-11 shrink-0 p-0"
+          aria-label="Copy API address"
+          onClick={onCopy}
+        >
+          <Copy size={16} aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -221,18 +248,33 @@ export default function ApiKeysManager() {
     }
   };
 
-  const copyRevealedKey = async () => {
-    if (!revealedKey) return;
+  const copyText = async (text: string, copied: string, failed: string) => {
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard is unavailable');
       }
-      await navigator.clipboard.writeText(revealedKey);
-      toast.success('Key copied.');
+      await navigator.clipboard.writeText(text);
+      toast.success(copied);
     } catch (error) {
-      console.error('Failed to copy API key', error);
-      toast.error('Could not copy the key. Select it and copy it yourself.');
+      console.error('Failed to copy from API key settings', error);
+      toast.error(failed);
     }
+  };
+
+  const copyAddress = () => {
+    void copyText(API_ADDRESS, 'Address copied.', 'Could not copy the address. Select it and copy it yourself.');
+  };
+
+  const copyKey = (key: string) => {
+    void copyText(key, 'Key copied.', 'Could not copy the key. Select it and copy it yourself.');
+  };
+
+  const copyAddressAndKey = (key: string) => {
+    void copyText(
+      `API address: ${API_ADDRESS}\nAPI key: ${key}`,
+      'Address and key copied.',
+      'Could not copy them. Select each one and copy it yourself.',
+    );
   };
 
   return (
@@ -331,6 +373,7 @@ export default function ApiKeysManager() {
           {userId && !loading && !loadError && status?.is_pro && activeKey && (
             <div className="space-y-4">
               <KeyDetails apiKey={activeKey} />
+              <ApiAddress onCopy={copyAddress} />
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
@@ -367,18 +410,33 @@ export default function ApiKeysManager() {
                 {REVEAL_WARNING}
               </DialogDescription>
             </DialogHeader>
-            <code
-              data-testid="revealed-api-key"
-              className="block select-all break-all rounded-md border border-input bg-muted px-3 py-3 font-mono text-sm text-foreground"
-            >
-              {revealedKey}
-            </code>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button type="button" className="w-full sm:flex-1" onClick={() => { void copyRevealedKey(); }}>
+            <ApiAddress onCopy={copyAddress} />
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">API key</p>
+              <div className="flex items-center gap-2">
+                <code
+                  data-testid="revealed-api-key"
+                  className="block min-w-0 flex-1 select-all break-all rounded-md border border-input bg-muted px-3 py-3 font-mono text-sm text-foreground"
+                >
+                  {revealedKey}
+                </code>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-11 shrink-0 p-0"
+                  aria-label="Copy API key"
+                  onClick={() => copyKey(revealedKey)}
+                >
+                  <Copy size={16} aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button type="button" className="h-11 w-full" onClick={() => copyAddressAndKey(revealedKey)}>
                 <Copy size={16} aria-hidden="true" />
-                Copy
+                Copy address and key
               </Button>
-              <Button type="button" variant="outline" className="w-full sm:flex-1" onClick={dismissReveal}>
+              <Button type="button" variant="outline" className="h-11 w-full" onClick={dismissReveal}>
                 Done
               </Button>
             </div>

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const farm = vi.hoisted(() => ({
@@ -42,6 +42,8 @@ vi.mock('sonner', () => ({
 }));
 
 import ApiKeysManager from '../ApiKeysManager';
+
+const API_ADDRESS = 'https://www.acreledger.app/api/v1';
 
 const EXISTING_KEY = {
   id: 'key-1',
@@ -168,9 +170,20 @@ describe('ApiKeysManager', () => {
     expect(screen.getByText(/Authorization: Bearer <key>/)).toBeInTheDocument();
     expect(screen.getByText(/60 req\/min, 2,000 req\/day/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^copy$/i }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(CREATED_KEY.key));
-    expect(toastMocks.success).toHaveBeenCalledWith('Key copied.');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByTestId('api-address')).toHaveTextContent(API_ADDRESS);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Copy API key' }));
+    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith('Key copied.'));
+    expect(writeText).toHaveBeenLastCalledWith(CREATED_KEY.key);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Copy API address' }));
+    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith('Address copied.'));
+    expect(writeText).toHaveBeenLastCalledWith(API_ADDRESS);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Copy address and key' }));
+    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith('Address and key copied.'));
+    expect(writeText).toHaveBeenLastCalledWith(`API address: ${API_ADDRESS}\nAPI key: ${CREATED_KEY.key}`);
 
     fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
 
@@ -181,6 +194,30 @@ describe('ApiKeysManager', () => {
     expect(screen.getByText(CREATED_KEY.key_prefix)).toBeInTheDocument();
     expect(screen.getByText(CREATED_KEY.label)).toBeInTheDocument();
     expect(api.createFarmApiKey).toHaveBeenCalledWith('Harvest feed');
+  });
+
+  it('shows the API address beside an existing key, and not when there is no key', async () => {
+    api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: EXISTING_KEY });
+    const { unmount } = render(<ApiKeysManager />);
+    expect(await screen.findByTestId('api-address')).toHaveTextContent(API_ADDRESS);
+    unmount();
+
+    api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
+    render(<ApiKeysManager />);
+    expect(await screen.findByRole('button', { name: /^create key$/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('api-address')).not.toBeInTheDocument();
+  });
+
+  it('tells the farmer when the address and key cannot be copied', async () => {
+    api.getFarmApiKey.mockResolvedValue({ is_pro: true, active_key: null });
+    api.createFarmApiKey.mockResolvedValue(CREATED_KEY);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    render(<ApiKeysManager />);
+    fireEvent.click(await screen.findByRole('button', { name: /^create key$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy address and key' }));
+    await waitFor(() => expect(toastMocks.error)
+      .toHaveBeenCalledWith('Could not copy them. Select each one and copy it yourself.'));
+    expect(screen.getByTestId('revealed-api-key')).toHaveTextContent(CREATED_KEY.key);
   });
 
   it('regenerates after confirmation, reveals the new key once, and updates the prefix', async () => {
