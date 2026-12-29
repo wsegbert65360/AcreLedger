@@ -14,10 +14,14 @@ const binService = {
 };
 const enqueueMutation = vi.fn();
 const enqueueMutations = vi.fn();
+const invalidateFreeSlotFieldIds = vi.fn();
 const cloud = createSupabaseMock();
 
 vi.doMock('@/services/fieldService', () => ({ fieldService }));
 vi.doMock('@/services/binService', () => ({ binService }));
+vi.doMock('@/services/RainfallDailyService', () => ({
+  RainfallDailyService: { invalidateFreeSlotFieldIds },
+}));
 vi.doMock('@/lib/syncQueue', () => ({ syncQueue: { enqueueMutation, enqueueMutations, shouldQueueWrite: vi.fn(async (online: boolean) => !online), kickReplay: vi.fn() } }));
 vi.doMock('@/lib/supabase', () => ({ supabase: cloud.client }));
 vi.doMock('@/lib/mappers', () => ({
@@ -103,6 +107,7 @@ describe('useFieldsAndBins safety', () => {
     cloud.reset();
     enqueueMutation.mockResolvedValue(undefined);
     enqueueMutations.mockResolvedValue(undefined);
+    fieldService.createField.mockResolvedValue({ error: null });
     fieldService.updateField.mockResolvedValue({ count: 1, error: null });
     fieldService.softDeleteField.mockResolvedValue({ count: 1, error: null });
     binService.updateBin.mockResolvedValue({ count: 1, error: null });
@@ -171,10 +176,38 @@ describe('useFieldsAndBins safety', () => {
     expect(cloud.fns.rpc).not.toHaveBeenCalled();
   });
 
+  it('invalidates rainfall slots after a successful field add', async () => {
+    const { result } = renderStore({ fields: [] });
+    await act(async () => {
+      expect(await result.current.ops.addField({
+        name: 'South 20', acreage: 20, lat: 40.1, lng: -94.2, deleted_at: null,
+      } as Omit<Field, 'id' | 'farm_id'>)).toBe(true);
+    });
+    expect(invalidateFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
+  });
+
+  it('does not invalidate rainfall slots when an online field add fails', async () => {
+    fieldService.createField.mockResolvedValue({ error: { message: 'fail' } });
+    const { result } = renderStore({ fields: [] });
+    await act(async () => {
+      expect(await result.current.ops.addField({
+        name: 'South 20', acreage: 20, lat: 40.1, lng: -94.2, deleted_at: null,
+      } as Omit<Field, 'id' | 'farm_id'>)).toBe(false);
+    });
+    expect(invalidateFreeSlotFieldIds).not.toHaveBeenCalled();
+  });
+
   it('keeps an online field update when exactly one row changes', async () => {
     const { result } = renderStore();
     await act(async () => expect(await result.current.ops.updateField(field({ name: 'Updated' }))).toBe(true));
     expect(result.current.fields.value[0].name).toBe('Updated');
+    expect(invalidateFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
+  });
+
+  it('invalidates rainfall slots after a coordinate update', async () => {
+    const { result } = renderStore();
+    await act(async () => expect(await result.current.ops.updateField(field({ lat: 41, lng: -95 }))).toBe(true));
+    expect(invalidateFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
   });
 
   it('restores the closure snapshot when an online field update affects zero rows', async () => {
@@ -182,6 +215,7 @@ describe('useFieldsAndBins safety', () => {
     const { result } = renderStore();
     await act(async () => expect(await result.current.ops.updateField(field({ name: 'Lost' }))).toBe(false));
     expect(result.current.fields.value[0].name).toBe('North 40');
+    expect(invalidateFreeSlotFieldIds).not.toHaveBeenCalled();
   });
 
   it('restores a field when offline queue persistence rejects', async () => {
@@ -219,6 +253,7 @@ describe('useFieldsAndBins safety', () => {
     await act(async () => expect(await result.current.ops.deleteField('field-1')).toBe(false));
     expect(result.current.fields.value[0].deleted_at).toBeNull();
     expect(result.current.assignments.value[0].deletedAt).toBeNull();
+    expect(invalidateFreeSlotFieldIds).not.toHaveBeenCalled();
   });
 
   it('keeps field and assignment state deleted after the atomic online RPC succeeds', async () => {
@@ -226,6 +261,7 @@ describe('useFieldsAndBins safety', () => {
     await act(async () => expect(await result.current.ops.deleteField('field-1')).toBe(true));
     expect(result.current.fields.value[0].deleted_at).not.toBeNull();
     expect(result.current.assignments.value[0].deletedAt).not.toBeNull();
+    expect(invalidateFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
   });
 
   it('rolls back field and assignment state when the atomic RPC rejects', async () => {

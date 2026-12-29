@@ -133,6 +133,7 @@ describe('Field detail free-tier rainfall', () => {
   it('shows the Pro rainfall message for a free farm field that is not a slot', async () => {
     entState.entitlement = { enforced: true, plan: 'free' };
     getFreeSlotFieldIds.mockResolvedValue(['other-field']);
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     renderField();
@@ -140,10 +141,22 @@ describe('Field detail free-tier rainfall', () => {
     expect(await screen.findByText(ENTITLEMENT_COPY.rainfallLocked)).toBeInTheDocument();
     expect(rainfallRefresh()).not.toBeDisabled();
     expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
-    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'field-1' }));
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+
+  it('shows daily totals for a slot field omitted from the slot list (cleared coordinates)', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['other-field']);
+
+    renderField();
+
+    await waitFor(() => expectSummaryHours('1.25'));
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'field-1' }));
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(screen.queryByText(ENTITLEMENT_COPY.rainfallLocked)).toBeNull();
   });
 
   it('shows daily totals for a free farm slot field', async () => {

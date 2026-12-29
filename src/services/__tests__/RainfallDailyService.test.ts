@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args) },
 }));
 
-import { RainfallDailyService, summarizeDailyRainfall } from '../RainfallDailyService';
+import {
+  FREE_SLOT_FIELD_IDS_TTL_MS,
+  RainfallDailyService,
+  summarizeDailyRainfall,
+} from '../RainfallDailyService';
 
 const rows = [
   { rain_date: '2026-07-10', rainfall_in: 0.5 },
@@ -49,6 +53,11 @@ describe('summarizeDailyRainfall', () => {
 describe('getFreeSlotFieldIds', () => {
   beforeEach(() => {
     rpc.mockReset();
+    RainfallDailyService.invalidateFreeSlotFieldIds();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('loads farm_rainfall_field_ids once and reuses the result for that farm', async () => {
@@ -113,6 +122,69 @@ describe('getFreeSlotFieldIds', () => {
     await RainfallDailyService.getFreeSlotFieldIds('farm-one');
     rpc.mockResolvedValueOnce({ data: ['slot-b'], error: null });
     await expect(RainfallDailyService.getFreeSlotFieldIds('farm-two')).resolves.toEqual(['slot-b']);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('refetches after invalidateFreeSlotFieldIds for that farm', async () => {
+    rpc.mockResolvedValueOnce({ data: ['slot-a'], error: null });
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-inv')).resolves.toEqual(['slot-a']);
+
+    RainfallDailyService.invalidateFreeSlotFieldIds('farm-inv');
+    rpc.mockResolvedValueOnce({ data: ['slot-a', 'slot-b'], error: null });
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-inv')).resolves.toEqual(['slot-a', 'slot-b']);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves another farm cached when one farm is invalidated', async () => {
+    rpc.mockResolvedValueOnce({ data: ['slot-a'], error: null });
+    await RainfallDailyService.getFreeSlotFieldIds('farm-one');
+    rpc.mockResolvedValueOnce({ data: ['slot-b'], error: null });
+    await RainfallDailyService.getFreeSlotFieldIds('farm-two');
+
+    RainfallDailyService.invalidateFreeSlotFieldIds('farm-one');
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-two')).resolves.toEqual(['slot-b']);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let an older in-flight result repopulate the cache after invalidation', async () => {
+    let resolveFirst: (value: { data: string[]; error: null }) => void = () => {};
+    rpc.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+
+    const first = RainfallDailyService.getFreeSlotFieldIds('farm-stale');
+    RainfallDailyService.invalidateFreeSlotFieldIds('farm-stale');
+
+    let resolveSecond: (value: { data: string[]; error: null }) => void = () => {};
+    rpc.mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    const second = RainfallDailyService.getFreeSlotFieldIds('farm-stale');
+    expect(second).not.toBe(first);
+    expect(rpc).toHaveBeenCalledTimes(2);
+
+    resolveFirst({ data: ['old-slot'], error: null });
+    await expect(first).resolves.toEqual(['old-slot']);
+
+    const stillInFlight = RainfallDailyService.getFreeSlotFieldIds('farm-stale');
+    expect(stillInFlight).toBe(second);
+
+    resolveSecond({ data: ['new-slot'], error: null });
+    await expect(second).resolves.toEqual(['new-slot']);
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-stale')).resolves.toEqual(['new-slot']);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('refetches after the slot-list TTL expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-15T12:00:00.000Z'));
+
+    rpc.mockResolvedValueOnce({ data: ['slot-a'], error: null });
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-ttl')).resolves.toEqual(['slot-a']);
+
+    vi.setSystemTime(new Date(Date.now() + FREE_SLOT_FIELD_IDS_TTL_MS));
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-ttl')).resolves.toEqual(['slot-a']);
+    expect(rpc).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date(Date.now() + 1));
+    rpc.mockResolvedValueOnce({ data: ['slot-a', 'slot-b'], error: null });
+    await expect(RainfallDailyService.getFreeSlotFieldIds('farm-ttl')).resolves.toEqual(['slot-a', 'slot-b']);
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 });

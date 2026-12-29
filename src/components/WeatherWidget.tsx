@@ -19,7 +19,7 @@ import {
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked } from '@/lib/entitlements';
+import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
 import { WeatherService } from '@/services/WeatherService';
 import { useFarm } from '@/store/farmStore';
 import { WeatherData } from '@/types/weather';
@@ -166,26 +166,30 @@ export default function WeatherBar() {
         // keeps the weather-service precipitation totals (no error toast).
         // Free plan: daily totals for a matched slot field; no live Rain API.
         if (!fieldId) return;
-        // Locked free farms read daily totals only for a slot field. Any other
-        // matched field keeps the weather-service precipitation: no daily RPC
-        // and no console error. A failed slot lookup still calls the RPC.
+        // Locked free farms read daily totals via get_field_rainfall_daily.
+        // A slot-list miss still calls it (cleared coordinates). P0402 keeps
+        // the weather-service precipitation with no console error. A failed
+        // slot lookup still calls the daily RPC.
         let rainData: RainfallResult;
         if (rainLockedRef.current) {
           const farmId = farmIdRef.current;
-          let readDaily = true;
+          let listed = false;
           if (farmId) {
             try {
               const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
               if (controller.signal.aborted) return;
-              readDaily = slotIds.includes(fieldId);
+              listed = slotIds.includes(fieldId);
             } catch {
               if (controller.signal.aborted) return;
-              readDaily = true;
             }
           }
           if (controller.signal.aborted) return;
-          if (!readDaily) return;
-          rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
+          try {
+            rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
+          } catch (dailyErr: unknown) {
+            if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) return;
+            throw dailyErr;
+          }
         } else {
           rainData = await RainService.fetchComprehensiveRainfall({
             fieldId,

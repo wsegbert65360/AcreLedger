@@ -217,33 +217,39 @@ export default function FieldDetailScreen() {
       inFlightRainFetchKeyRef.current = fetchKey;
 
       // Paid / not enforced / still loading: the live Rain API, unchanged.
-      // Locked free farms read daily totals only for a slot field. Any other
-      // field shows the Pro message and does not call get_field_rainfall_daily.
-      // If the slot list itself fails, still call the daily RPC.
+      // Locked free farms read daily totals via get_field_rainfall_daily.
+      // farm_rainfall_field_ids is a positive hint (slots that still have
+      // coordinates). A miss still calls the daily RPC: a stored slot whose
+      // lat/lng were cleared is omitted from that list but still authorized.
+      // P0402 from the daily RPC is the Pro restriction. A failed slot lookup
+      // still calls the daily RPC.
       let data: RainfallResult;
       if (rainLockedRef.current) {
         const farmId = farmIdRef.current;
-        let readDaily = true;
+        let listed = false;
         if (farmId) {
           try {
             const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
             if (signal?.aborted) return;
-            readDaily = slotIds.includes(currentField.id);
+            listed = slotIds.includes(currentField.id);
           } catch {
             if (signal?.aborted) return;
-            readDaily = true;
           }
         }
         if (signal?.aborted) return;
-        if (!readDaily) {
-          setRainError(ENTITLEMENT_COPY.rainfallLocked);
-          return;
+        try {
+          data = await RainfallDailyService.fetchRainfallFromDaily({
+            fieldId: currentField.id,
+            sincePlantingDate: latestPlanting?.plantDate,
+            sinceLastSprayDate: latestSpray?.sprayDate,
+          });
+        } catch (dailyErr: unknown) {
+          if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
+            setRainError(ENTITLEMENT_COPY.rainfallLocked);
+            return;
+          }
+          throw dailyErr;
         }
-        data = await RainfallDailyService.fetchRainfallFromDaily({
-          fieldId: currentField.id,
-          sincePlantingDate: latestPlanting?.plantDate,
-          sinceLastSprayDate: latestSpray?.sprayDate,
-        });
       } else {
         data = await RainService.fetchComprehensiveRainfall({
           fieldId: currentField.id,

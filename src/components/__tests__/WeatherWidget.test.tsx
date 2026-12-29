@@ -232,6 +232,7 @@ describe('WeatherBar', () => {
     let releaseSlots: (ids: string[]) => void = () => {};
     const slots = new Promise<string[]>((resolve) => { releaseSlots = resolve; });
     getFreeSlotFieldIds.mockReturnValue(slots);
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
     fetchCurrentWeather.mockResolvedValue(fieldWeather());
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -241,12 +242,25 @@ describe('WeatherBar', () => {
     await waitFor(() => expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1'));
     releaseSlots(['other-field']);
     await act(async () => { await slots; });
+    await waitFor(() => expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' }));
 
-    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
     expect(screen.getByText('0.33"')).toBeTruthy();
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+
+  it('shows daily rainfall totals when the slot list omits a slot field (cleared coordinates)', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['other-field']);
+    fetchCurrentWeather.mockResolvedValue(fieldWeather(0.1, 0.2));
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('0.55"')).toBeTruthy();
+    expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
   });
 
   it('shows daily rainfall totals for a free farm slot field', async () => {

@@ -46,6 +46,7 @@ import { normalizeCattleGroup } from '@/lib/cattle/counts';
 import { CATTLE_RPC_KEY, syncQueue, WebSyncQueueUnreadableError, type QueuedMutation } from '../lib/syncQueue';
 import { isUnknownMutationOutcome } from '@/lib/mutationOutcome';
 import { overlayQueuedRows } from '@/lib/queuedSnapshot';
+import { RainfallDailyService } from '@/services/RainfallDailyService';
 
 /**
  * Represents the global state and operations for the AcreLedger application.
@@ -913,6 +914,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           );
 
           setFields(fieldsData.map(mapFieldFromDb));
+          RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
           setBins(binsData.map(mapBinFromDb));
           setPlantRecords(plantData.map(mapPlantFromDb));
           setSprayRecords(sprayData.map(mapSprayFromDb));
@@ -1006,6 +1008,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     const onReplay = (event: Event) => {
       const detail = (event as CustomEvent<{ farmId: string; drained: boolean }>).detail;
       if (detail.farmId !== farm_id) return;
+      RainfallDailyService.invalidateFreeSlotFieldIds(detail.farmId);
       if (detail.drained) setLastSync(new Date());
       void updatePendingSyncCount();
     };

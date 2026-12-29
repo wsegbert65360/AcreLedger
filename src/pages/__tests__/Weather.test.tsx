@@ -391,6 +391,7 @@ describe('Weather page location fallback', () => {
       precip72h: 0.5,
       precip168h: 0.8,
     });
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(<Weather />);
@@ -398,10 +399,32 @@ describe('Weather page location fallback', () => {
     expect(await screen.findByText("Lee's Summit")).toBeTruthy();
     expect(screen.getByText('24h').parentElement?.textContent).toContain('0.33');
     expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
-    expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+
+  it('shows daily rainfall totals when the slot list omits a slot field (cleared coordinates)', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['other-field']);
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.1,
+      precip72h: 0.2,
+      precip168h: 0.3,
+    });
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.55');
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
   });
 
   it('shows daily rainfall totals for a free farm slot field', async () => {
