@@ -152,33 +152,48 @@ it('removes only the unavailable field edit and preserves the rest of the draft'
 });
 
 describe('save confirmation and 400px layout', () => {
-  const editNorthAndSave = async () => {
-    render(<CropPlanDialog onClose={vi.fn()} />);
+  const editNorthAndSave = async (onClose = vi.fn()) => {
+    saveCropPlan.mockClear();
+    render(<CropPlanDialog onClose={onClose} />);
     fireEvent.change(screen.getByLabelText('North planned crop'), { target: { value: 'Corn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save crop plan' }));
     await waitFor(() => expect(saveCropPlan).toHaveBeenCalled());
+    return onClose;
   };
 
-  it('shows a success toast after a successful save', async () => {
+  it('shows a success toast and closes after a successful save without a discard prompt', async () => {
+    toast.success.mockClear();
     saveCropPlan.mockResolvedValueOnce({ status: 'saved' });
-    await editNorthAndSave();
+    const onClose = await editNorthAndSave();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     // Same id as the store's toast so Sonner shows a single toast.
     expect(toast.success).toHaveBeenCalledWith('Crop plan saved for 2027.', { id: 'crop-plan-saved' });
+    expect(screen.queryByRole('alertdialog', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    // The test parent does not unmount. A later dismiss must still skip the prompt.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('does not show a success toast on a failed save', async () => {
+  it('does not show a success toast or close on a failed save', async () => {
     toast.success.mockClear();
     saveCropPlan.mockResolvedValueOnce({ status: 'failed' });
-    await editNorthAndSave();
+    const onClose = await editNorthAndSave();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save crop plan' })).toBeEnabled());
     expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /Crop Plan ·/ })).toBeVisible();
+    expect(screen.queryByRole('alertdialog', { name: 'Discard changes?' })).not.toBeInTheDocument();
   });
 
-  it('does not show a success toast on a review result (inline review UI instead)', async () => {
+  it('does not show a success toast or close on a review result (inline review UI instead)', async () => {
     toast.success.mockClear();
     saveCropPlan.mockResolvedValueOnce({ status: 'review', savedCrops: {}, unavailableFieldIds: ['north'] });
-    await editNorthAndSave();
-    expect(toast.success).not.toHaveBeenCalled();
+    const onClose = await editNorthAndSave();
     expect(await screen.findByRole('button', { name: 'Remove unavailable edits' })).toBeVisible();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /Crop Plan ·/ })).toBeVisible();
   });
 
   it('keeps the header and close control visible above a scrolling body', () => {
@@ -199,6 +214,13 @@ describe('save confirmation and 400px layout', () => {
     const close = screen.getByRole('button', { name: 'Close' });
     expect(close.closest('[role="dialog"]')).toBe(dialog);
     expect(body.contains(close)).toBe(false);
+
+    // Opaque scrim covers the z-50 tab bar. Other dialogs keep bg-black/80.
+    const overlay = Array.from(document.body.querySelectorAll('[data-state="open"]')).find(
+      (node) => node !== dialog && node.classList.contains('inset-0'),
+    );
+    expect(overlay).toHaveClass('fixed', 'inset-0', 'z-[60]', 'bg-black');
+    expect(overlay).not.toHaveClass('bg-black/80');
   });
 
   it.each(['Close', 'Escape', 'outside tap'])('stacks the discard confirmation above the dialog via %s', async method => {

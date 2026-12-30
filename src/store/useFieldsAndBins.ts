@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { fieldService } from '@/services/fieldService';
 import { binService } from '@/services/binService';
+import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { mapFieldToDb, mapBinToDb, mapSeedToDb, mapRecipeToDb, mapFertilizerRecipeToDb } from '@/lib/mappers';
 import { syncQueue } from '@/lib/syncQueue';
 import { isUnknownMutationOutcome } from '@/lib/mutationOutcome';
@@ -102,6 +103,7 @@ export function useFieldsAndBins({
           if (isOnline) syncQueue.kickReplay(farm_id, onMutation);
           if (onMutation) await onMutation();
           toast.success('Field created offline!');
+          RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
           return true;
         } catch (err) {
           console.error('Failed to enqueue add field offline:', err);
@@ -122,6 +124,7 @@ export function useFieldsAndBins({
               toast.success('Field saved locally.', {
                 description: 'The connection dropped before confirmation — it will reconcile automatically.',
               });
+              RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
               return true;
             } catch (enqueueErr) {
               console.error('Failed to queue field after unknown outcome:', enqueueErr);
@@ -136,6 +139,7 @@ export function useFieldsAndBins({
           return false;
         }
         toast.success('Field created!');
+        RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
         return true;
       } catch (err) {
         // Network error: request may have committed. Preserve and queue.
@@ -147,6 +151,7 @@ export function useFieldsAndBins({
             toast.success('Field saved locally.', {
               description: 'The connection dropped before confirmation — it will reconcile automatically.',
             });
+            RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
             return true;
           } catch (enqueueErr) {
             console.error('Failed to queue field after network error:', enqueueErr);
@@ -216,6 +221,7 @@ export function useFieldsAndBins({
           if (isOnline) syncQueue.kickReplay(farm_id, onMutation);
           if (onMutation) await onMutation();
           toast.success('Field updated offline');
+          RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
           return true;
         } catch (err) {
           console.error('Failed to enqueue update field offline:', err);
@@ -236,6 +242,7 @@ export function useFieldsAndBins({
               toast.success('Field saved locally.', {
                 description: 'The connection dropped before confirmation — it will reconcile automatically.',
               });
+              RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
               return true;
             } catch (enqueueErr) {
               console.error('Failed to queue field update after unknown outcome:', enqueueErr);
@@ -251,6 +258,7 @@ export function useFieldsAndBins({
           return false;
         }
         toast.success('Field updated');
+        RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
         return true;
       } catch (err) {
         if (isUnknownMutationOutcome(err)) {
@@ -261,6 +269,7 @@ export function useFieldsAndBins({
             toast.success('Field saved locally.', {
               description: 'The connection dropped before confirmation — it will reconcile automatically.',
             });
+            RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
             return true;
           } catch (enqueueErr) {
             console.error('Failed to queue field update after network error:', enqueueErr);
@@ -445,6 +454,7 @@ export function useFieldsAndBins({
           if (isOnline) syncQueue.kickReplay(farm_id, onMutation);
           if (onMutation) await onMutation();
           toast.success('Field deleted offline');
+          RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
           return true;
         } catch (err) {
           console.error('Failed to enqueue delete field offline:', err);
@@ -479,6 +489,7 @@ export function useFieldsAndBins({
               toast.success('Field deleted locally.', {
                 description: 'The connection dropped before confirmation — it will reconcile automatically.',
               });
+              RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
               return true;
             } catch (enqueueErr) {
               console.error('Failed to queue field delete after unknown outcome:', enqueueErr);
@@ -495,6 +506,7 @@ export function useFieldsAndBins({
           return false;
         }
         toast.success('Field deleted');
+        RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
         return true;
       } catch (err) {
         if (isUnknownMutationOutcome(err)) {
@@ -518,6 +530,7 @@ export function useFieldsAndBins({
             toast.success('Field deleted locally.', {
               description: 'The connection dropped before confirmation — it will reconcile automatically.',
             });
+            RainfallDailyService.invalidateFreeSlotFieldIds(farm_id);
             return true;
           } catch (enqueueErr) {
             console.error('Failed to queue field delete after network error:', enqueueErr);

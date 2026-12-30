@@ -94,6 +94,16 @@ export function canonicalPlannedCrop(crop: string): string {
   return /^(soy|soya|soy ?beans?|soya ?beans?)$/.test(normalizeCropName(trimmed)) ? 'Soybean' : trimmed;
 }
 
+/**
+ * True when a typed crop differs from the season plan. Soybean spellings and
+ * case or spacing match. Bare "beans" stays distinct: Crop Plan does not fold it,
+ * and the color alias does.
+ */
+export function plannedCropMismatch(selected: string, planned: string): boolean {
+  if (!selected.trim() || !planned.trim()) return false;
+  return normalizeCropName(canonicalPlannedCrop(selected)) !== normalizeCropName(canonicalPlannedCrop(planned));
+}
+
 export function getCropColorKey(crop: string | undefined | null): Exclude<CropColorKey, 'other'> | null {
   if (!crop?.trim()) return null;
   const normalized = normalizeCropName(crop);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { AlertTriangle, Loader2, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
+import { plannedCropMismatch } from '@/lib/cropColors';
 import { getLatestForField } from '@/lib/utils';
 import { getDisplayFieldAcres } from '@/lib/fieldAcreage';
 import { formatCarryForwardTime, getCarryForwardSource } from '@/lib/carryForward';
@@ -366,7 +367,7 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
           </div>
           <div>
             <Label htmlFor="cropType" className="text-muted-foreground font-mono text-xs">CROP TYPE</Label>
-            {!initialData && plannedCrop && (
+            {(!initialData || isDuplicate) && plannedCrop && (
               <p className="text-xs text-muted-foreground">Planned crop for {viewingSeason} · {plannedCrop}</p>
             )}
             <Input
@@ -377,6 +378,11 @@ export default function PlantModal({ field, open, onClose, initialData, mode = '
               placeholder="e.g. Corn, Soybeans"
               className="mt-1 bg-muted border-border text-foreground"
             />
+            {(!initialData || isDuplicate) && plannedCropMismatch(crop, plannedCrop) && (
+              <p role="status" data-testid="planned-crop-mismatch" className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                This differs from the planned crop for {viewingSeason}: {plannedCrop}.
+              </p>
+            )}
           </div>
           <div>
             <Label htmlFor="plantDate" className="text-muted-foreground font-mono text-xs">PLANT DATE</Label>

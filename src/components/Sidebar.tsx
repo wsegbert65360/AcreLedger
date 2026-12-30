@@ -1,6 +1,6 @@
 import { useFarm } from '@/store/farmStore';
 import { Link, useLocation } from 'react-router-dom';
-import { navTabs } from './navConfig';
+import { getNavTabs, isNavTabActive } from './navConfig';
 import SeasonSelect from '@/components/SeasonSelect';
 import { CalendarDays, MessageCircle, Sprout, Plus } from 'lucide-react';
 import { isAskBookEnabled } from '@/lib/askBookAccess';
@@ -9,8 +9,9 @@ import { useQuickAdd } from '@/context/QuickAddContext';
 import { native } from '@/lib/native';
 
 export default function Sidebar() {
-  const { farm_id } = useFarm();
+  const { farm_id, runsCattle } = useFarm();
   const { pathname } = useLocation();
+  const tabs = getNavTabs(runsCattle);
 
   const { openQuickAdd } = useQuickAdd();
   const { openAsk } = useAskAcreLedger();
@@ -55,8 +56,8 @@ export default function Sidebar() {
         </button>}
 
         <div className="space-y-1">
-          {navTabs.map(({ path, icon: Icon, label }) => {
-            const active = pathname === path;
+          {tabs.map(({ path, icon: Icon, label }) => {
+            const active = isNavTabActive(pathname, path);
             return (
               <Link
                 key={path}

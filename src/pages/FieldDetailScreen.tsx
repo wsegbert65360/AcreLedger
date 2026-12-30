@@ -19,7 +19,8 @@ import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
-import { getPlantedCropColorStyles } from '@/lib/cropColors';
+import { fieldHasMapData } from '@/lib/cattle/locations';
+import { canonicalPlannedCrop, getPlantedCropColorStyles } from '@/lib/cropColors';
 import { getDisplayFieldAcres } from '@/lib/fieldAcreage';
 import { resolveFieldRainfallLocation } from '@/lib/fieldLocation';
 import { cn } from '@/lib/utils';
@@ -76,7 +77,8 @@ export default function FieldDetailScreen() {
     countyAssignments = [],
     fsaTracts,
     viewingSeason,
-    farmName
+    farmName,
+    farm_id,
   } = useFarm();
   const { preferences } = useAppPreferences(session?.user?.id);
   const complianceProfile = defaultProfileForCountry(preferences.country);
@@ -162,6 +164,7 @@ export default function FieldDetailScreen() {
   , [sprayRecords, field?.id, viewingSeason]);
 
   const crop = latestPlanting?.crop || field?.intendedUse || 'No Crop Logged';
+  const plannedCrop = canonicalPlannedCrop(field?.plannedCrops?.[viewingSeason] ?? '');
   const cropStyles = getPlantedCropColorStyles(latestPlanting?.crop);
 
   const fmtRain = (val: number | undefined | null) =>
@@ -179,6 +182,8 @@ export default function FieldDetailScreen() {
   const rainLocked = isFreeTierLocked(entitlement);
   const rainLockedRef = useRef(rainLocked);
   rainLockedRef.current = rainLocked;
+  const farmIdRef = useRef(farm_id);
+  farmIdRef.current = farm_id;
 
   const handleFetchRain = useCallback(async (signal?: AbortSignal, force = false) => {
     const currentField = fieldRef.current;
@@ -211,23 +216,51 @@ export default function FieldDetailScreen() {
       if (inFlightRainFetchKeyRef.current === fetchKey) return;
       inFlightRainFetchKeyRef.current = fetchKey;
 
-      // Free plan: daily totals from Supabase (server decides which fields);
-      // paid / not enforced: the live Rain API exactly as before.
-      const data = rainLockedRef.current
-        ? await RainfallDailyService.fetchRainfallFromDaily({
+      // Paid / not enforced / still loading: the live Rain API, unchanged.
+      // Locked free farms read daily totals via get_field_rainfall_daily.
+      // farm_rainfall_field_ids is a positive hint (slots that still have
+      // coordinates). A miss still calls the daily RPC: a stored slot whose
+      // lat/lng were cleared is omitted from that list but still authorized.
+      // P0402 from the daily RPC is the Pro restriction. A failed slot lookup
+      // still calls the daily RPC.
+      let data: RainfallResult;
+      if (rainLockedRef.current) {
+        const farmId = farmIdRef.current;
+        let listed = false;
+        if (farmId) {
+          try {
+            const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+            if (signal?.aborted) return;
+            listed = slotIds.includes(currentField.id);
+          } catch {
+            if (signal?.aborted) return;
+          }
+        }
+        if (signal?.aborted) return;
+        try {
+          data = await RainfallDailyService.fetchRainfallFromDaily({
             fieldId: currentField.id,
             sincePlantingDate: latestPlanting?.plantDate,
             sinceLastSprayDate: latestSpray?.sprayDate,
-          })
-        : await RainService.fetchComprehensiveRainfall({
-            fieldId: currentField.id,
-            lat: location.lat,
-            lng: location.lng,
-            boundary: location.boundary,
-            sincePlantingDate: latestPlanting?.plantDate,
-            sinceLastSprayDate: latestSpray?.sprayDate,
-            signal
           });
+        } catch (dailyErr: unknown) {
+          if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
+            setRainError(ENTITLEMENT_COPY.rainfallLocked);
+            return;
+          }
+          throw dailyErr;
+        }
+      } else {
+        data = await RainService.fetchComprehensiveRainfall({
+          fieldId: currentField.id,
+          lat: location.lat,
+          lng: location.lng,
+          boundary: location.boundary,
+          sincePlantingDate: latestPlanting?.plantDate,
+          sinceLastSprayDate: latestSpray?.sprayDate,
+          signal
+        });
+      }
       if (!signal?.aborted) {
         setRainStats(data);
         lastSuccessfulRainFetchKeyRef.current = fetchKey;
@@ -261,7 +294,8 @@ export default function FieldDetailScreen() {
     fsaTractLocationKey,
     latestPlanting?.plantDate,
     latestSpray?.sprayDate,
-    rainLocked
+    rainLocked,
+    farm_id,
   ]);
 
   useEffect(() => {
@@ -302,14 +336,7 @@ export default function FieldDetailScreen() {
     setEditingMode('edit');
   };
 
-  const hasFsaTractReference = !!field.fsaFarmNumber && (
-    !!field.fsaTractNumber || field.fsaFarmNumber.includes('-')
-  );
-  const hasFieldMapData =
-    (field.lat != null && field.lng != null) ||
-    !!field.boundary ||
-    fieldClus.length > 0 ||
-    hasFsaTractReference;
+  const hasFieldMapData = fieldHasMapData(field, cluAssignments);
 
   return (
     <div className="min-h-screen bg-background pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
@@ -474,10 +501,17 @@ export default function FieldDetailScreen() {
             </div>
             <div className="space-y-1">
               <div className="text-lg font-black text-foreground leading-tight truncate">
-                {crop || 'Fallow'}
+                {!latestPlanting && plannedCrop ? plannedCrop : (crop || 'Fallow')}
               </div>
-              <div className="text-xs text-muted-foreground font-medium truncate">
-                {latestPlanting?.plantDate ? `Set ${formatIsoDate(latestPlanting.plantDate)}` : 'Not planted'}
+              <div className={cn(
+                'text-xs text-muted-foreground font-medium',
+                !latestPlanting && plannedCrop ? 'whitespace-normal leading-tight' : 'truncate',
+              )}>
+                {!latestPlanting && plannedCrop
+                  ? `Planned for ${viewingSeason} · Not planted`
+                  : latestPlanting?.plantDate
+                    ? `Set ${formatIsoDate(latestPlanting.plantDate)}`
+                    : 'Not planted'}
               </div>
               <div className="text-xs text-muted-foreground font-medium truncate italic h-4">
                 {latestPlanting?.seedVariety || ''}

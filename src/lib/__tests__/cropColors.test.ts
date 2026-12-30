@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PlantRecord } from '@/types/farm';
-import { canonicalPlannedCrop, getCropColorKey, getFieldPlantedCrop, getPlantedCropColorStyles, normalizeCropName } from '../cropColors';
+import { canonicalPlannedCrop, getCropColorKey, getFieldPlantedCrop, getPlantedCropColorStyles, normalizeCropName, plannedCropMismatch } from '../cropColors';
 
 describe('canonicalPlannedCrop', () => {
   it('saves soybean spellings as Soybean and leaves other crops trimmed', () => {
@@ -54,6 +54,26 @@ describe('getCropColorKey', () => {
   it('falls back to the other planted style for an unrecognized crop name', () => {
     expect(getPlantedCropColorStyles('Canola')?.key).toBe('other');
     expect(getPlantedCropColorStyles('')).toBeNull();
+  });
+});
+
+describe('plannedCropMismatch', () => {
+  it('treats soybean spellings, case, and spacing as the same crop', () => {
+    expect(plannedCropMismatch('Soybeans', 'Soybean')).toBe(false);
+    expect(plannedCropMismatch('soybeans', 'Soybean')).toBe(false);
+    expect(plannedCropMismatch(' soybean ', 'Soybean')).toBe(false);
+    expect(plannedCropMismatch('soy beans', 'Soya')).toBe(false);
+    expect(plannedCropMismatch('corn', 'Corn')).toBe(false);
+    expect(plannedCropMismatch(' Wheat ', 'Wheat')).toBe(false);
+  });
+
+  it('is true only when both names are present and differ', () => {
+    expect(plannedCropMismatch('Soybeans', 'Corn')).toBe(true);
+    expect(plannedCropMismatch('beans', 'Soybean')).toBe(true);
+    expect(plannedCropMismatch('', 'Corn')).toBe(false);
+    expect(plannedCropMismatch('   ', 'Corn')).toBe(false);
+    expect(plannedCropMismatch('Corn', '')).toBe(false);
+    expect(plannedCropMismatch('Corn', '   ')).toBe(false);
   });
 });
 

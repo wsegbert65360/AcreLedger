@@ -23,7 +23,7 @@ import {
   addCounts, calvingStats, COUNT_CLASSES, COUNT_TITLES, countsSummary, emptyCounts, femalesPerBull, groupCounts, pairCount,
 } from '@/lib/cattle/counts';
 import { daysOnCurrentPasture } from '@/lib/cattle/derived';
-import { currentLocationKind, LOCATION_KIND_LABELS } from '@/lib/cattle/locations';
+import { currentLocationKind, fieldHasMapData, LOCATION_KIND_LABELS } from '@/lib/cattle/locations';
 import { breedingSeasons, herdYearStats } from '@/lib/cattle/health';
 import { buildCattleCsv, exportCattleCsv } from '@/lib/cattle/report';
 import { exportTreatmentRecordPdf, treatmentYears } from '@/lib/cattle/treatmentRecordPdf';
@@ -309,12 +309,8 @@ function GroupDetail({ group }: { group: CattleGroup }) {
     ? fields.find(item => item.id === group.currentFieldId && !item.deleted_at)
     : undefined;
   // Same rule the field screen uses before it draws its satellite map.
-  const showMap = !!currentField && (
-    (currentField.lat != null && currentField.lng != null)
-    || !!currentField.boundary
-    || cluAssignments.some(item => item.fieldId === currentField.id && !item.deletedAt)
-    || (!!currentField.fsaFarmNumber && (!!currentField.fsaTractNumber || currentField.fsaFarmNumber.includes('-')))
-  );
+  // A soft-deleted pasture never reaches currentField, so it stays "Pasture removed" with no panel.
+  const showMap = !!currentField && fieldHasMapData(currentField, cluAssignments);
 
   const remove = async () => {
     if (!window.confirm(`Delete ${group.name} and its move, event and treatment history?`)) return;
@@ -346,6 +342,14 @@ function GroupDetail({ group }: { group: CattleGroup }) {
           <div data-testid="herd-location-map">
             <FieldBoundaryMap fieldId={currentField.id} />
           </div>
+        )}
+        {!showMap && currentField && (
+          <p
+            data-testid="herd-location-missing"
+            className="min-w-0 max-w-full overflow-hidden break-words rounded-lg border border-border bg-muted px-3 py-3 text-sm leading-snug text-muted-foreground"
+          >
+            No map for {currentField.name}. This field has no boundary or GPS location.
+          </p>
         )}
         {group.notes && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{group.notes}</p>}
         <Button className="h-14 w-full text-base font-bold" onClick={() => setMoving(true)}>Move</Button>
