@@ -43,9 +43,11 @@ growth and Edge Function time.
 nothing changes in `off` / `shadow`.
 
 - `FieldDetailScreen`: locked farms read `RainfallDailyService.fetchRainfallFromDaily` (same `RainfallResult`
-  shape, so the existing cards work). A non-slot field shows the "included with Pro" message (approved copy).
-- `WeatherWidget` / `Weather`: locked farms never call the Rain API; a slot field shows its daily totals, any
-  other location keeps the plain weather-service numbers.
+  shape, so the existing cards work). A field the daily RPC refuses (`P0402`) shows the calm Pro notice
+  (`ProFeatureNote` with `ENTITLEMENT_COPY.rainfallLocked`), not an error banner.
+- `WeatherWidget` / `Weather`: locked farms never call the Rain API. A slot field shows its daily totals. A
+  matched field the daily RPC refuses (`P0402`) shows the same calm Pro notice. An unmatched location keeps
+  the plain weather-service numbers.
 
 ## Limits to be aware of
 

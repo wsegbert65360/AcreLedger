@@ -4,6 +4,8 @@
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ENTITLEMENT_COPY } from '@/copy/entitlements';
+
 const navigate = vi.fn();
 const fetchCurrentWeather = vi.fn();
 const fetchComprehensiveRainfall = vi.fn();
@@ -27,6 +29,9 @@ const farmState = vi.hoisted(() => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigate,
+  Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
+    <a href={to} className={className}>{children}</a>
+  ),
 }));
 
 vi.mock('@/store/farmStore', () => ({
@@ -227,7 +232,18 @@ describe('WeatherBar', () => {
     expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
   });
 
-  it('keeps weather precipitation for a free farm field that is not a rainfall slot', async () => {
+  function expectCalmRainNotice() {
+    const notice = screen.getByTestId('rainfall-pro-notice');
+    expect(notice).toHaveTextContent(ENTITLEMENT_COPY.rainfallLocked);
+    expect(notice.className).toContain('bg-primary/5');
+    expect(notice.className).not.toContain('destructive');
+    expect(screen.queryByText('Rain 24h')).toBeNull();
+    expect(screen.queryByText('0.33"')).toBeNull();
+    expect(screen.queryByText('—')).toBeNull();
+    expect(document.querySelector('#coachmark-weather [role="alert"]')).toBeNull();
+  }
+
+  it('shows the calm Pro notice when a free farm field is not a rainfall slot', async () => {
     entState.entitlement = { enforced: true, plan: 'free' };
     let releaseSlots: (ids: string[]) => void = () => {};
     const slots = new Promise<string[]>((resolve) => { releaseSlots = resolve; });
@@ -244,9 +260,43 @@ describe('WeatherBar', () => {
     await act(async () => { await slots; });
     await waitFor(() => expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' }));
 
+    expect(await screen.findByTestId('rainfall-pro-notice')).toBeTruthy();
+    expectCalmRainNotice();
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
-    expect(screen.getByText('0.33"')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open weather' })).toBeTruthy();
     expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('shows the calm Pro notice when a listed field is still refused with P0402', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['f1']);
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
+    fetchCurrentWeather.mockResolvedValue(fieldWeather());
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByTestId('rainfall-pro-notice')).toBeTruthy();
+    expectCalmRainNotice();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'f1' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('keeps weather precipitation when daily rainfall fails for a reason other than Pro', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['f1']);
+    fetchRainfallFromDaily.mockRejectedValue(new Error('Radar is unavailable.'));
+    fetchCurrentWeather.mockResolvedValue(fieldWeather());
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<WeatherBar />);
+
+    expect(await screen.findByText('0.33"')).toBeTruthy();
+    expect(screen.queryByTestId('rainfall-pro-notice')).toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 

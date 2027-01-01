@@ -1,8 +1,10 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 
 const fetchExtendedWeather = vi.hoisted(() => vi.fn());
 const fetchComprehensiveRainfall = vi.hoisted(() => vi.fn());
@@ -37,6 +39,9 @@ const nativeState = vi.hoisted(() => ({ isNative: false }));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
+  Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
+    <a href={to} className={className}>{children}</a>
+  ),
 }));
 
 vi.mock('@/store/farmStore', () => ({
@@ -378,7 +383,26 @@ describe('Weather page location fallback', () => {
     expect(fetchRainfallFromDaily).not.toHaveBeenCalled();
   });
 
-  it('keeps weather precipitation for a free farm field that is not a rainfall slot', async () => {
+  function rainfallBlock(): HTMLElement {
+    const heading = screen.getByRole('heading', { name: 'Rainfall' });
+    const block = heading.parentElement?.parentElement;
+    if (!(block instanceof HTMLElement)) throw new Error('rainfall block missing');
+    return block;
+  }
+
+  function expectCalmRainNotice() {
+    const block = rainfallBlock();
+    const notice = within(block).getByTestId('rainfall-pro-notice');
+    expect(notice).toHaveTextContent(ENTITLEMENT_COPY.rainfallLocked);
+    expect(notice.className).toContain('bg-primary/5');
+    expect(notice.className).not.toContain('destructive');
+    expect(within(block).queryByText('24h')).toBeNull();
+    expect(within(block).queryByText('—')).toBeNull();
+    expect(block.querySelector('.text-destructive')).toBeNull();
+    expect(block.querySelector('[role="alert"]')).toBeNull();
+  }
+
+  it('shows the calm Pro notice when a free farm field is not a rainfall slot', async () => {
     entState.entitlement = { enforced: true, plan: 'free' };
     getFreeSlotFieldIds.mockResolvedValue(['other-field']);
     weatherHelpersMock.loadZip.mockReturnValue('64093');
@@ -397,11 +421,64 @@ describe('Weather page location fallback', () => {
     render(<Weather />);
 
     expect(await screen.findByText("Lee's Summit")).toBeTruthy();
-    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.33');
+    expect(await screen.findByTestId('rainfall-pro-notice')).toBeTruthy();
+    expectCalmRainNotice();
+    expect(screen.queryByText('0.33"')).toBeNull();
     expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
     expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('shows the calm Pro notice when a listed field is still refused with P0402', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['field-9']);
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.33,
+      precip72h: 0.5,
+      precip168h: 0.8,
+    });
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Weather />);
+
+    expect(await screen.findByTestId('rainfall-pro-notice')).toBeTruthy();
+    expectCalmRainNotice();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith({ fieldId: 'field-9' });
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('keeps weather precipitation when daily rainfall fails for a reason other than Pro', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['field-9']);
+    weatherHelpersMock.loadZip.mockReturnValue('64093');
+    farmState.fields = [{ id: 'field-9', lat: 40.7128, lng: -74.006 }];
+    fetchExtendedWeather.mockResolvedValue({
+      ...loadedWeather,
+      latitude: 40.7128,
+      longitude: -74.006,
+      precip24h: 0.33,
+      precip72h: 0.5,
+      precip168h: 0.8,
+    });
+    fetchRainfallFromDaily.mockRejectedValue(new Error('Radar is unavailable.'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Weather />);
+
+    expect(await screen.findByText("Lee's Summit")).toBeTruthy();
+    expect(screen.getByText('24h').parentElement?.textContent).toContain('0.33');
+    expect(screen.queryByTestId('rainfall-pro-notice')).toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 

@@ -4,6 +4,8 @@ export interface WeatherData {
     rainfallBasis?: 'calendar' | 'rolling' | 'daily';
     dailyReadingDate?: string | null;
     rainWarning?: string;
+    /** Free-tier field matched this location and the daily RPC refused it (P0402). */
+    rainfallProLocked?: boolean;
     wind: number;
     temp: number;
     humidity: number;
@@ -30,6 +32,8 @@ export interface ExtendedWeatherData {
     rainfallBasis?: 'calendar' | 'rolling' | 'daily';
     dailyReadingDate?: string | null;
     rainWarning?: string;
+    /** Free-tier field matched this location and the daily RPC refused it (P0402). */
+    rainfallProLocked?: boolean;
     temp: number;
     feelsLike: number;
     humidity: number;
