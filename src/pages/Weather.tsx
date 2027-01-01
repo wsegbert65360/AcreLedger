@@ -16,6 +16,8 @@ import ForecastGrid from '@/components/weather/ForecastGrid';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import RadarEmbed from '@/components/weather/RadarEmbed';
 import { SprayDecisionMatrix } from '@/components/weather/SprayDecisionMatrix';
+import { ProFeatureNote } from '@/components/settings/ProFeatureNote';
+import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { isNativePlatform, native } from '@/lib/native';
 import {
   fallbackToFields,
@@ -37,7 +39,7 @@ import {
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
+import { isFreeTierLocked, isRainfallPremiumRequiredError } from '@/lib/entitlements';
 import { WeatherService } from '@/services/WeatherService';
 import { useFarm } from '@/store/farmStore';
 import { ExtendedWeatherData } from '@/types/weather';
@@ -102,18 +104,16 @@ export default function Weather() {
           // Free plan: daily totals for a matched slot field; no live Rain API.
           if (fieldId) {
             // Locked free farms read daily totals via get_field_rainfall_daily.
-            // A slot-list miss still calls it (cleared coordinates). P0402 keeps
-            // the weather-service precipitation with no console error. A failed
-            // slot lookup still calls the daily RPC.
+            // A slot-list miss still calls it (cleared coordinates). PT402,
+            // HTTP 402, and the older P0402 show the calm Pro notice and do
+            // not console.error. A failed slot lookup still calls the daily RPC.
             let rainData: RainfallResult | undefined;
             if (rainLockedRef.current) {
               const farmId = farmIdRef.current;
-              let listed = false;
               if (farmId) {
                 try {
-                  const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+                  await RainfallDailyService.getFreeSlotFieldIds(farmId);
                   if (controller.signal.aborted) return;
-                  listed = slotIds.includes(fieldId);
                 } catch {
                   if (controller.signal.aborted) return;
                 }
@@ -122,7 +122,8 @@ export default function Weather() {
               try {
                 rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
               } catch (dailyErr: unknown) {
-                if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
+                if (isRainfallPremiumRequiredError(dailyErr)) {
+                  result.rainfallProLocked = true;
                   rainData = undefined;
                 } else {
                   throw dailyErr;
@@ -138,6 +139,7 @@ export default function Weather() {
             }
 
             if (rainData && !controller.signal.aborted) {
+              result.rainfallProLocked = false;
               result.precip24h = rainData['24h'];
               result.precip72h = rainData['72h'];
               result.precip168h = rainData['168h'];
@@ -528,6 +530,7 @@ export default function Weather() {
 
 export function CurrentConditionsCard({ weather }: { weather: ExtendedWeatherData }) {
   const isError = !!weather.isError;
+  const showRainNotice = !isError && !!weather.rainfallProLocked;
   const isRain = weather.isRainingNow;
   const ConditionIcon = getWeatherLucideIcon(weather.icon, weather.precipProb, weather.isRainingNow);
   const daily = weather.rainfallBasis === 'daily';
@@ -590,18 +593,26 @@ export function CurrentConditionsCard({ weather }: { weather: ExtendedWeatherDat
       <div className="border-t border-border/60 px-4 pb-3 pt-2.5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-sm font-bold text-foreground">Rainfall</h2>
-          {!isError && (
+          {!isError && !showRainNotice && (
             <p className="text-xs text-muted-foreground">
               {daily ? (weather.dailyReadingDate ? 'Through ' + weather.dailyReadingDate + ' · 8 AM CT' : 'No reading') : calendarBasis ? 'Area estimate, completed days' : 'Radar estimate at your field'}
             </p>
           )}
         </div>
-        {weather.rainWarning && <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{weather.rainWarning}</p>}
-        <div className="mt-1.5 grid grid-cols-3 gap-2">
-          <RainCell label={daily ? 'Latest day' : calendarBasis ? 'Yesterday' : '24h'} value={weather.precip24h} isError={isError} />
-          <RainCell label={daily || calendarBasis ? 'Last 3 days' : '72h'} value={weather.precip72h} isError={isError} />
-          <RainCell label={daily || calendarBasis ? 'Last 7 days' : '7d'} value={weather.precip168h} isError={isError} />
-        </div>
+        {showRainNotice ? (
+          <div className="mt-2">
+            <ProFeatureNote title={ENTITLEMENT_COPY.rainfallLocked} testId="rainfall-pro-notice" />
+          </div>
+        ) : (
+          <>
+            {weather.rainWarning && <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{weather.rainWarning}</p>}
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              <RainCell label={daily ? 'Latest day' : calendarBasis ? 'Yesterday' : '24h'} value={weather.precip24h} isError={isError} />
+              <RainCell label={daily || calendarBasis ? 'Last 3 days' : '72h'} value={weather.precip72h} isError={isError} />
+              <RainCell label={daily || calendarBasis ? 'Last 7 days' : '7d'} value={weather.precip168h} isError={isError} />
+            </div>
+          </>
+        )}
       </div>
 
       {/* Daylight */}

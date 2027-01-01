@@ -17,7 +17,7 @@ import { PlantRecord, SprayRecord, HarvestRecord, HayHarvestRecord, CustomSprayR
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
+import { isFreeTierLocked, isRainfallPremiumRequiredError } from '@/lib/entitlements';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { fieldHasMapData } from '@/lib/cattle/locations';
 import { canonicalPlannedCrop, getPlantedCropColorStyles } from '@/lib/cropColors';
@@ -46,6 +46,7 @@ import ActivityFeed from '@/components/ActivityFeed';
 import FieldNotes from '@/components/FieldNotes';
 import FieldCattleSummary from '@/components/cattle/FieldCattleSummary';
 import FieldBoundaryMap from '@/components/FieldBoundaryMap';
+import { ProFeatureNote } from '@/components/settings/ProFeatureNote';
 
 export type ModalType = 'plant' | 'spray' | 'customSpray' | 'harvest' | 'hay' | 'fertilizer' | 'tillage' | null;
 
@@ -91,6 +92,8 @@ export default function FieldDetailScreen() {
   const [rainStats, setRainStats] = useState<RainfallResult | null>(null);
 
   const [rainError, setRainError] = useState<string | null>(null);
+  // Pro restriction is not a failed load. It uses the calm notice, not rainError.
+  const [rainRestricted, setRainRestricted] = useState(false);
   const [fetchingRain, setFetchingRain] = useState(false);
   const [modal, setModal] = useState<ModalType>(null);
   const [isCluDialogOpen, setIsCluDialogOpen] = useState(false);
@@ -221,17 +224,16 @@ export default function FieldDetailScreen() {
       // farm_rainfall_field_ids is a positive hint (slots that still have
       // coordinates). A miss still calls the daily RPC: a stored slot whose
       // lat/lng were cleared is omitted from that list but still authorized.
-      // P0402 from the daily RPC is the Pro restriction. A failed slot lookup
-      // still calls the daily RPC.
+      // PT402 / HTTP 402 from the daily RPC is the Pro restriction (calm
+      // notice, not an error). Older servers still send P0402. A failed slot
+      // lookup still calls the daily RPC.
       let data: RainfallResult;
       if (rainLockedRef.current) {
         const farmId = farmIdRef.current;
-        let listed = false;
         if (farmId) {
           try {
-            const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+            await RainfallDailyService.getFreeSlotFieldIds(farmId);
             if (signal?.aborted) return;
-            listed = slotIds.includes(currentField.id);
           } catch {
             if (signal?.aborted) return;
           }
@@ -244,8 +246,11 @@ export default function FieldDetailScreen() {
             sinceLastSprayDate: latestSpray?.sprayDate,
           });
         } catch (dailyErr: unknown) {
-          if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
-            setRainError(ENTITLEMENT_COPY.rainfallLocked);
+          if (signal?.aborted) return;
+          if (isRainfallPremiumRequiredError(dailyErr)) {
+            setRainRestricted(true);
+            setRainError(null);
+            setRainStats(null);
             return;
           }
           throw dailyErr;
@@ -263,16 +268,20 @@ export default function FieldDetailScreen() {
       }
       if (!signal?.aborted) {
         setRainStats(data);
+        setRainRestricted(false);
         lastSuccessfulRainFetchKeyRef.current = fetchKey;
       }
     } catch (err: any) {
       if (err.name === 'AbortError' || signal?.aborted) return;
+      if (isRainfallPremiumRequiredError(err)) {
+        setRainRestricted(true);
+        setRainError(null);
+        setRainStats(null);
+        return;
+      }
       console.error('[FieldDetail] Rain fetch error:', err);
-      setRainError(
-        isPremiumRequiredError(err)
-          ? ENTITLEMENT_COPY.rainfallLocked
-          : err.message || 'Could not load rainfall data.',
-      );
+      setRainRestricted(false);
+      setRainError(err.message || 'Could not load rainfall data.');
     } finally {
       if (fetchKey && inFlightRainFetchKeyRef.current === fetchKey) {
         inFlightRainFetchKeyRef.current = null;
@@ -317,6 +326,16 @@ export default function FieldDetailScreen() {
   }, [location.hash]);
 
   if (!field) return <div className="p-8 text-center text-muted-foreground">Field not found</div>;
+
+  const rainFootnote = !rainStats
+    ? ''
+    : rainStats.dailyReadingDate !== undefined
+      ? (rainStats.dailyReadingDate
+          ? `Daily reading through ${rainStats.dailyReadingDate} at 8 AM CT`
+          : 'No reading')
+      : rainStats.periodEndUtc
+        ? `Last synced: ${new Date(rainStats.periodEndUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+        : '';
 
   const handleEdit = (type: ModalType, record: Exclude<EditingRecordType, null>) => {
     setEditingRecord(record);
@@ -652,50 +671,60 @@ export default function FieldDetailScreen() {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            {[
-              { label: rainStats?.dailyReadingDate !== undefined ? 'Latest day' : '24 Hours', value: fmtRain(rainStats?.['24h']), unit: '"' },
-              { label: '72 Hours', value: fmtRain(rainStats?.['72h']), unit: '"' },
-              { label: '7 Days', value: fmtRain(rainStats?.['7d']), unit: '"' },
-              { label: 'Planted', value: fmtRain(rainStats?.sincePlanting), sub: 'Since', unit: '"' },
-              { label: 'Sprayed', value: fmtRain(rainStats?.sinceLastSpray), sub: 'Since', unit: '"' },
-              { label: 'Season', value: rainStats?.periodEndUtc ? (() => {
-                const start = latestPlanting?.plantDate
-                  ? parseLocalDate(String(latestPlanting.plantDate).split('T')[0])
-                  : new Date(viewingSeason, 2, 1);
-                if (isNaN(start.getTime())) return '—';
-                const days = Math.floor((Date.now() - start.getTime()) / 86_400_000);
-                return `${days}d`;})() : '—', unit: '' },
-            ].map((stat, i) => (
-              <div key={i} className="p-3 rounded-2xl bg-muted/50 border border-border/60">
-                <div className="text-xs font-semibold text-muted-foreground mb-1 leading-none">{stat.sub ? `${stat.sub} ${stat.label}` : stat.label}</div>
-                <div className="text-xl font-black font-mono text-foreground leading-none">
-                  {stat.value}
-                  {stat.value !== '—' ? stat.unit : ''}
+          {rainRestricted ? (
+            <ProFeatureNote title={ENTITLEMENT_COPY.rainfallLocked} testId="rainfall-pro-notice" />
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-4">
+                {[
+                  { label: rainStats?.dailyReadingDate !== undefined ? 'Latest day' : '24 Hours', value: fmtRain(rainStats?.['24h']), unit: '"' },
+                  { label: '72 Hours', value: fmtRain(rainStats?.['72h']), unit: '"' },
+                  { label: '7 Days', value: fmtRain(rainStats?.['7d']), unit: '"' },
+                  { label: 'Planted', value: fmtRain(rainStats?.sincePlanting), sub: 'Since', unit: '"' },
+                  { label: 'Sprayed', value: fmtRain(rainStats?.sinceLastSpray), sub: 'Since', unit: '"' },
+                  { label: 'Season', value: rainStats?.periodEndUtc ? (() => {
+                    const start = latestPlanting?.plantDate
+                      ? parseLocalDate(String(latestPlanting.plantDate).split('T')[0])
+                      : new Date(viewingSeason, 2, 1);
+                    if (isNaN(start.getTime())) return '—';
+                    const days = Math.floor((Date.now() - start.getTime()) / 86_400_000);
+                    return `${days}d`;})() : '—', unit: '' },
+                ].map((stat, i) => (
+                  <div key={i} className="p-3 rounded-2xl bg-muted/50 border border-border/60">
+                    <div className="text-xs font-semibold text-muted-foreground mb-1 leading-none">{stat.sub ? `${stat.sub} ${stat.label}` : stat.label}</div>
+                    <div className="text-xl font-black font-mono text-foreground leading-none">
+                      {stat.value}
+                      {stat.value !== '—' ? stat.unit : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {rainError && (
+                <div className="flex gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-3" role="alert">
+                  <AlertCircle size={14} className="shrink-0 text-destructive" />
+                  <p className="text-xs font-medium leading-tight text-destructive">{rainError}</p>
                 </div>
-              </div>
-            ))}
-          </div>
+              )}
 
-          {rainError && (
-            <div className="flex gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-3">
-              <AlertCircle size={14} className="shrink-0 text-destructive" />
-              <p className="text-xs font-medium leading-tight text-destructive">{rainError}</p>
-            </div>
+              {(rainFootnote || rainStats?.dataWarning) && (
+                <div className="flex flex-col gap-2 text-xs text-muted-foreground font-medium bg-muted/50 p-2 rounded-lg">
+                  {rainFootnote && (
+                    <div className="flex items-center gap-2">
+                      <Info size={12} />
+                      {rainFootnote}
+                    </div>
+                  )}
+                  {rainStats?.dataWarning && (
+                    <div className="flex items-start gap-2 text-amber-600 dark:text-amber-400 font-bold uppercase tracking-tighter bg-amber-500/10 p-1.5 rounded border border-amber-500/20">
+                      <AlertCircle size={12} className="mt-0.5 animate-pulse" />
+                      <span className="leading-tight">{rainStats.dataWarning}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
-
-          <div className="flex flex-col gap-2 text-xs text-muted-foreground font-medium bg-muted/50 p-2 rounded-lg">
-            <div className="flex items-center gap-2">
-              <Info size={12} />
-              {rainStats?.dailyReadingDate !== undefined ? (rainStats.dailyReadingDate ? 'Daily reading through ' + rainStats.dailyReadingDate + ' at 8 AM CT' : 'No reading') : rainStats?.periodEndUtc && `Last synced: ${new Date(rainStats.periodEndUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
-            </div>
-            {rainStats?.dataWarning && (
-              <div className="flex items-start gap-2 text-amber-600 dark:text-amber-400 font-bold uppercase tracking-tighter bg-amber-500/10 p-1.5 rounded border border-amber-500/20">
-                <AlertCircle size={12} className="mt-0.5 animate-pulse" />
-                <span className="leading-tight">{rainStats.dataWarning}</span>
-              </div>
-            )}
-          </div>
         </section>
 
         <section className="bg-card border border-border rounded-2xl p-3 shadow-sm">

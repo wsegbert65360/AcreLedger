@@ -5,6 +5,8 @@ import { ArrowUp, ChevronRight, Loader2, MapPin } from 'lucide-react';
 
 import WeatherLocationSearch from '@/components/weather/WeatherLocationSearch';
 import WeatherNoLocation from '@/components/weather/WeatherNoLocation';
+import { ProFeatureNote } from '@/components/settings/ProFeatureNote';
+import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { isNativePlatform } from '@/lib/native';
 import {
   formatRainInches,
@@ -19,7 +21,7 @@ import {
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
+import { isFreeTierLocked, isRainfallPremiumRequiredError } from '@/lib/entitlements';
 import { WeatherService } from '@/services/WeatherService';
 import { useFarm } from '@/store/farmStore';
 import { WeatherData } from '@/types/weather';
@@ -167,18 +169,16 @@ export default function WeatherBar() {
         // Free plan: daily totals for a matched slot field; no live Rain API.
         if (!fieldId) return;
         // Locked free farms read daily totals via get_field_rainfall_daily.
-        // A slot-list miss still calls it (cleared coordinates). P0402 keeps
-        // the weather-service precipitation with no console error. A failed
-        // slot lookup still calls the daily RPC.
+        // A slot-list miss still calls it (cleared coordinates). PT402,
+        // HTTP 402, and the older P0402 show the calm Pro notice and do
+        // not console.error. A failed slot lookup still calls the daily RPC.
         let rainData: RainfallResult;
         if (rainLockedRef.current) {
           const farmId = farmIdRef.current;
-          let listed = false;
           if (farmId) {
             try {
-              const slotIds = await RainfallDailyService.getFreeSlotFieldIds(farmId);
+              await RainfallDailyService.getFreeSlotFieldIds(farmId);
               if (controller.signal.aborted) return;
-              listed = slotIds.includes(fieldId);
             } catch {
               if (controller.signal.aborted) return;
             }
@@ -187,7 +187,12 @@ export default function WeatherBar() {
           try {
             rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
           } catch (dailyErr: unknown) {
-            if (!listed && isPremiumRequiredError(dailyErr as { code?: string; message?: string })) return;
+            if (isRainfallPremiumRequiredError(dailyErr)) {
+              if (!controller.signal.aborted) {
+                setWeather(prev => ({ ...prev, rainfallProLocked: true }));
+              }
+              return;
+            }
             throw dailyErr;
           }
         } else {
@@ -201,6 +206,7 @@ export default function WeatherBar() {
         if (controller.signal.aborted) return;
         setWeather(prev => ({
           ...prev,
+          rainfallProLocked: false,
           precip24h: rainData['24h'],
           precip72h: rainData['72h'],
           rainfallBasis: rainData.dailyReadingDate !== undefined ? 'daily' : 'rolling',
@@ -286,10 +292,12 @@ export default function WeatherBar() {
     );
   }
 
+  const rainProLocked = showValues && !!weather.rainfallProLocked;
+
   return (
+    <div id="coachmark-weather" className="group relative overflow-hidden rounded-2xl border border-border/70 bg-card/90 shadow-sm transition-all hover:border-primary/20 hover:shadow-md">
     <div
-      id="coachmark-weather"
-      className={`group relative flex min-h-[96px] cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-3 shadow-sm transition-all hover:border-primary/20 hover:shadow-md active:scale-[0.985] min-[380px]:p-4 ${weather.rainWarning ? '!pb-7' : ''}`}
+      className={`relative flex min-h-[96px] cursor-pointer items-center justify-between gap-2 p-3 active:scale-[0.985] min-[380px]:p-4 ${weather.rainWarning ? '!pb-7' : ''}`}
       onClick={handleBarActivate}
       role="button"
       tabIndex={0}
@@ -361,12 +369,14 @@ export default function WeatherBar() {
           <dt className="order-2 text-xs text-muted-foreground">Humidity</dt>
         </div>
 
-        <div className="flex flex-col items-center max-[359px]:hidden">
-          <dd className="order-1 font-mono text-lg font-bold">
-            {showValues ? formatRainInches(weather.precip24h) : '—'}
-          </dd>
-          <dt className="order-2 text-xs text-muted-foreground">{weather.rainfallBasis === 'daily' ? (weather.dailyReadingDate ? 'Rain ' + weather.dailyReadingDate.slice(5) : 'No reading') : weather.rainfallBasis === 'calendar' ? 'Yesterday' : 'Rain 24h'}</dt>
-        </div>
+        {!rainProLocked && (
+          <div className="flex flex-col items-center max-[359px]:hidden">
+            <dd className="order-1 font-mono text-lg font-bold">
+              {showValues ? formatRainInches(weather.precip24h) : '—'}
+            </dd>
+            <dt className="order-2 text-xs text-muted-foreground">{weather.rainfallBasis === 'daily' ? (weather.dailyReadingDate ? 'Rain ' + weather.dailyReadingDate.slice(5) : 'No reading') : weather.rainfallBasis === 'calendar' ? 'Yesterday' : 'Rain 24h'}</dt>
+          </div>
+        )}
 
         <div className="flex flex-col items-center">
           <dd className={`order-1 font-mono text-lg font-bold ${showValues && rainChance >= 40 ? 'text-secondary' : ''}`}>
@@ -390,6 +400,12 @@ export default function WeatherBar() {
           {zipError}
         </div>
       )}
+    </div>
+    {rainProLocked && (
+      <div className="px-3 pb-3 min-[380px]:px-4">
+        <ProFeatureNote title={ENTITLEMENT_COPY.rainfallLocked} testId="rainfall-pro-notice" />
+      </div>
+    )}
     </div>
   );
 }

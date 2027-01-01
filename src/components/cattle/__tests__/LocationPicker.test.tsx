@@ -13,6 +13,7 @@ const farm = vi.hoisted(() => ({
   cattleMoves: [] as unknown[],
   cluAssignments: [] as { fieldId: string; deletedAt: string | null }[],
   activeSeason: '2026',
+  viewingSeason: 2026,
 }));
 vi.mock('@/store/farmStore', () => ({ useFarm: () => farm }));
 // Winter (Nov 26) suggests harvested stalk fields; summer (Jun 1) hides them.
@@ -55,6 +56,8 @@ function renderPicker(props: Partial<Parameters<typeof LocationPicker>[0]> = {})
 describe('LocationPicker', () => {
   beforeEach(() => {
     farm.cluAssignments = [];
+    farm.activeSeason = '2026';
+    farm.viewingSeason = 2026;
   });
 
   it('offers a prominent Show all fields button with the hidden count and reveals hidden fields', () => {

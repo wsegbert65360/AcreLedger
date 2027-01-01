@@ -57,6 +57,31 @@ describe('cattle locations', () => {
     expect(summer.find(item => item.id === 'c')?.suggested).toBe(true);
   });
 
+  it('shows the viewing-season plan when nothing is planted, and a planting wins', () => {
+    const planned = { id: 'w', name: 'West 40', intendedUse: 'Row crop', plannedCrops: { 2026: 'Soybeans', 2027: 'Wheat' } };
+    const season = base('2026-11-26');
+    const planOnly = buildLocationOptions([planned], {
+      ...season,
+      plantings: [{ fieldId: 'w', crop: 'Wheat', seasonYear: 2026, deleted_at: '2026-05-01T00:00:00Z' }],
+      harvests: [],
+    });
+    expect(planOnly[0].detail).toBe('Soybean · Planned for 2026');
+    expect(planOnly[0]).toMatchObject({ unharvested: false, suggested: false });
+
+    const planted = buildLocationOptions([planned], {
+      ...season,
+      plantings: [{ fieldId: 'w', crop: 'Corn', seasonYear: 2026 }],
+      harvests: [],
+    });
+    expect(planted[0].detail).toBe('Corn stalks · not harvested yet');
+
+    const otherYear = buildLocationOptions(
+      [{ ...planned, plannedCrops: { 2027: 'Corn' } }],
+      { ...season, plantings: [], harvests: [] },
+    );
+    expect(otherYear[0].detail).toBe('No crop recorded');
+  });
+
   it('reports the kind of a herd’s current field', () => {
     expect(currentLocationKind('c', fields)).toBe('crop');
     expect(currentLocationKind(undefined, fields)).toBeNull();

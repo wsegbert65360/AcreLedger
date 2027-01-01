@@ -12,13 +12,13 @@ export const OFF_LOCATION = '__off_pasture__';
 
 /** The farm's fields as herd locations: pasture, hay fields, and (in fall and winter) crop fields. */
 export function useLocationOptions(): LocationOption[] {
-  const { fields, plantRecords, harvestRecords, hayHarvestRecords, cattleMoves, activeSeason } = useFarm();
+  const { fields, plantRecords, harvestRecords, hayHarvestRecords, cattleMoves, viewingSeason } = useFarm();
   return useMemo(
     () => buildLocationOptions([...fields], {
       plantings: plantRecords, harvests: harvestRecords, hay: hayHarvestRecords, moves: cattleMoves,
-      today: localTodayIso(), season: Number(activeSeason),
+      today: localTodayIso(), season: Number(viewingSeason),
     }),
-    [fields, plantRecords, harvestRecords, hayHarvestRecords, cattleMoves, activeSeason],
+    [fields, plantRecords, harvestRecords, hayHarvestRecords, cattleMoves, viewingSeason],
   );
 }
 

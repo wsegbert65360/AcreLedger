@@ -115,6 +115,19 @@ function expectSummaryHours(value: string) {
   expect(within(rainfallSummary()).getByText('24 Hours').parentElement).toHaveTextContent(value);
 }
 
+function expectCalmRainNotice() {
+  const notice = within(rainfallSummary()).getByTestId('rainfall-pro-notice');
+  expect(notice).toHaveTextContent(ENTITLEMENT_COPY.rainfallLocked);
+  expect(notice.className).toContain('bg-primary/5');
+  expect(notice.className).not.toContain('destructive');
+  const summary = rainfallSummary();
+  expect(summary.querySelector('.text-destructive')).toBeNull();
+  expect(summary.querySelector('.lucide-info')).toBeNull();
+  expect(within(summary).queryByRole('alert')).toBeNull();
+  expect(within(summary).queryByText('—')).toBeNull();
+  expect(within(summary).queryByText('24 Hours')).toBeNull();
+}
+
 describe('Field detail free-tier rainfall', () => {
   beforeEach(() => {
     entState.entitlement = null;
@@ -130,20 +143,58 @@ describe('Field detail free-tier rainfall', () => {
     fetchRainfallFromDaily.mockResolvedValue(dailyRain);
   });
 
-  it('shows the Pro rainfall message for a free farm field that is not a slot', async () => {
+  it.each([
+    ['P0402', { code: 'P0402', message: 'premium_required:rainfall', status: 500 }],
+    ['PT402', { code: 'PT402', message: 'premium_required:rainfall', status: 402 }],
+    ['a bare HTTP 402', { message: 'Payment Required', status: 402 }],
+  ])('shows the calm Pro notice for a free non-slot field refused with %s', async (_label, refusal) => {
     entState.entitlement = { enforced: true, plan: 'free' };
     getFreeSlotFieldIds.mockResolvedValue(['other-field']);
-    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
+    fetchRainfallFromDaily.mockRejectedValue(refusal);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     renderField();
 
     expect(await screen.findByText(ENTITLEMENT_COPY.rainfallLocked)).toBeInTheDocument();
+    expectCalmRainNotice();
     expect(rainfallRefresh()).not.toBeDisabled();
     expect(getFreeSlotFieldIds).toHaveBeenCalledWith('farm-1');
     expect(fetchRainfallFromDaily).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'field-1' }));
     expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('shows the calm Pro notice when a listed field is still refused with P0402', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['field-1']);
+    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderField();
+
+    expect(await screen.findByTestId('rainfall-pro-notice')).toBeInTheDocument();
+    expectCalmRainNotice();
+    expect(fetchRainfallFromDaily).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'field-1' }));
+    expect(fetchComprehensiveRainfall).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('keeps a genuine rainfall failure as an error', async () => {
+    entState.entitlement = { enforced: true, plan: 'free' };
+    getFreeSlotFieldIds.mockResolvedValue(['field-1']);
+    fetchRainfallFromDaily.mockRejectedValue(Object.assign(new Error('Radar is unavailable.'), { status: 500, code: 'XX000' }));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderField();
+
+    const alert = await within(rainfallSummary()).findByRole('alert');
+    expect(alert).toHaveTextContent('Radar is unavailable.');
+    expect(alert.className).toContain('destructive');
+    expect(screen.queryByTestId('rainfall-pro-notice')).toBeNull();
+    expect(within(rainfallSummary()).getByText('24 Hours').parentElement).toHaveTextContent('—');
+    expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
