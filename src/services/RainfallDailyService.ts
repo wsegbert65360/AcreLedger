@@ -4,12 +4,13 @@ import type { RainfallResult } from '@/services/RainService';
 /**
  * Free-tier rainfall: one total per day (the 24 hours ending 8:00 am Central),
  * read from Supabase instead of the live Rain API. The server decides which
- * fields a free farm may read (get_field_rainfall_daily raises P0402 otherwise).
+ * fields a free farm may read. The RPC raises PT402 (HTTP 402); older
+ * databases still raise P0402.
  *
  * farm_rainfall_field_ids is a positive list of slot fields that still have
  * coordinates. A stored slot whose lat/lng were cleared is omitted there but
  * get_field_rainfall_daily still authorizes it. Callers treat a miss as "try
- * the daily RPC" and P0402 as the Pro restriction.
+ * the daily RPC" and PT402, HTTP 402, or P0402 as the Pro restriction.
  */
 export type DailyRainRow = { rain_date: string; rainfall_in: number };
 
@@ -133,10 +134,15 @@ export function summarizeDailyRainfall(
 
 export const RainfallDailyService = {
   async fetchDailyRows(fieldId: string, start: string, end: string): Promise<DailyRainRow[]> {
-    const { data, error } = await supabase.rpc('get_field_rainfall_daily', {
+    const { data, error, status } = await supabase.rpc('get_field_rainfall_daily', {
       p_field_id: fieldId, p_start: start, p_end: end,
     });
-    if (error) throw error;
+    if (error) {
+      // PostgREST puts the HTTP status beside the error. A bare 402 has no SQLSTATE.
+      const refused = error as { status?: number };
+      if (typeof status === 'number' && typeof refused.status !== 'number') refused.status = status;
+      throw error;
+    }
     return ((data ?? []) as Array<{ rain_date: string; rainfall_in: number | string }>).map((r) => ({
       rain_date: r.rain_date,
       rainfall_in: Number(r.rainfall_in),

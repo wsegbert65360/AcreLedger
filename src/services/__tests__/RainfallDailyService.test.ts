@@ -5,6 +5,8 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args) },
 }));
 
+import { isRainfallPremiumRequiredError } from '@/lib/entitlements';
+
 import {
   FREE_SLOT_FIELD_IDS_TTL_MS,
   RainfallDailyService,
@@ -207,5 +209,56 @@ describe('fetchRainfallFromDaily', () => {
     }));
     expect(rpc.mock.calls.some(([name]) => name === 'farm_rainfall_field_ids')).toBe(false);
     expect(result['24h']).toBe(0.2);
+  });
+});
+
+describe('fetchDailyRows refusal status', () => {
+  beforeEach(() => {
+    rpc.mockReset();
+  });
+
+  it('keeps a bare HTTP 402 on the thrown error so the Pro notice can see it', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'Payment Required' }, status: 402 });
+
+    const error = await RainfallDailyService.fetchDailyRows('field-1', '2026-07-01', '2026-07-31').then(
+      () => null,
+      (rejected: unknown) => rejected,
+    );
+    expect(error).toMatchObject({ message: 'Payment Required', status: 402 });
+    expect(isRainfallPremiumRequiredError(error)).toBe(true);
+  });
+
+  it('keeps PT402 and the older P0402, and leaves a genuine failure as an error', async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PT402', message: 'premium_required:rainfall' },
+      status: 402,
+    });
+    await expect(RainfallDailyService.fetchDailyRows('field-1', '2026-07-01', '2026-07-31')).rejects.toMatchObject({
+      code: 'PT402',
+      status: 402,
+    });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0402', message: 'premium_required:rainfall' },
+      status: 500,
+    });
+    await expect(RainfallDailyService.fetchDailyRows('field-1', '2026-07-01', '2026-07-31')).rejects.toMatchObject({
+      code: 'P0402',
+      status: 500,
+    });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'XX000', message: 'boom' },
+      status: 500,
+    });
+    const genuine = await RainfallDailyService.fetchDailyRows('field-1', '2026-07-01', '2026-07-31').then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(isRainfallPremiumRequiredError(genuine)).toBe(false);
+    expect(genuine).toMatchObject({ code: 'XX000', message: 'boom', status: 500 });
   });
 });

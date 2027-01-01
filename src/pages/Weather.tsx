@@ -39,7 +39,7 @@ import {
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
+import { isFreeTierLocked, isRainfallPremiumRequiredError } from '@/lib/entitlements';
 import { WeatherService } from '@/services/WeatherService';
 import { useFarm } from '@/store/farmStore';
 import { ExtendedWeatherData } from '@/types/weather';
@@ -104,9 +104,9 @@ export default function Weather() {
           // Free plan: daily totals for a matched slot field; no live Rain API.
           if (fieldId) {
             // Locked free farms read daily totals via get_field_rainfall_daily.
-            // A slot-list miss still calls it (cleared coordinates). P0402 shows
-            // the calm Pro notice and does not console.error. A failed slot
-            // lookup still calls the daily RPC.
+            // A slot-list miss still calls it (cleared coordinates). PT402,
+            // HTTP 402, and the older P0402 show the calm Pro notice and do
+            // not console.error. A failed slot lookup still calls the daily RPC.
             let rainData: RainfallResult | undefined;
             if (rainLockedRef.current) {
               const farmId = farmIdRef.current;
@@ -122,7 +122,7 @@ export default function Weather() {
               try {
                 rainData = await RainfallDailyService.fetchRainfallFromDaily({ fieldId });
               } catch (dailyErr: unknown) {
-                if (isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
+                if (isRainfallPremiumRequiredError(dailyErr)) {
                   result.rainfallProLocked = true;
                   rainData = undefined;
                 } else {

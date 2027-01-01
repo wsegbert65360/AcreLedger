@@ -243,12 +243,16 @@ describe('WeatherBar', () => {
     expect(document.querySelector('#coachmark-weather [role="alert"]')).toBeNull();
   }
 
-  it('shows the calm Pro notice when a free farm field is not a rainfall slot', async () => {
+  it.each([
+    ['P0402', { code: 'P0402', message: 'premium_required:rainfall', status: 500 }],
+    ['PT402', { code: 'PT402', message: 'premium_required:rainfall', status: 402 }],
+    ['a bare HTTP 402', { message: 'Payment Required', status: 402 }],
+  ])('shows the calm Pro notice when a free farm field is not a rainfall slot (%s)', async (_label, refusal) => {
     entState.entitlement = { enforced: true, plan: 'free' };
     let releaseSlots: (ids: string[]) => void = () => {};
     const slots = new Promise<string[]>((resolve) => { releaseSlots = resolve; });
     getFreeSlotFieldIds.mockReturnValue(slots);
-    fetchRainfallFromDaily.mockRejectedValue({ code: 'P0402', message: 'premium_required:rainfall' });
+    fetchRainfallFromDaily.mockRejectedValue(refusal);
     fetchCurrentWeather.mockResolvedValue(fieldWeather());
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -288,7 +292,7 @@ describe('WeatherBar', () => {
   it('keeps weather precipitation when daily rainfall fails for a reason other than Pro', async () => {
     entState.entitlement = { enforced: true, plan: 'free' };
     getFreeSlotFieldIds.mockResolvedValue(['f1']);
-    fetchRainfallFromDaily.mockRejectedValue(new Error('Radar is unavailable.'));
+    fetchRainfallFromDaily.mockRejectedValue(Object.assign(new Error('Radar is unavailable.'), { status: 500, code: 'XX000' }));
     fetchCurrentWeather.mockResolvedValue(fieldWeather());
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 

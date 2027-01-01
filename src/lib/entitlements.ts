@@ -102,6 +102,24 @@ export function isPremiumRequiredError(error: { code?: string | null; message?: 
   return !!error && (error.code === PREMIUM_REQUIRED_ERRCODE || /premium_required:/.test(error.message ?? ''));
 }
 
+/**
+ * Daily rainfall Pro refusal on Field Detail, Weather, and WeatherWidget.
+ * New databases raise PT402, which PostgREST answers with HTTP 402. The HTTP
+ * status is a sibling of the PostgREST error, so a bare 402 may carry no
+ * SQLSTATE. Older databases still raise P0402 (HTTP 500). Other premium
+ * features stay on P0402 and isPremiumRequiredError.
+ */
+export function isRainfallPremiumRequiredError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const record = error as { code?: unknown; message?: unknown; status?: unknown };
+  if (record.status === 402) return true;
+  if (record.code === 'PT402' || record.code === PREMIUM_REQUIRED_ERRCODE) return true;
+  return isPremiumRequiredError({
+    code: typeof record.code === 'string' ? record.code : null,
+    message: typeof record.message === 'string' ? record.message : null,
+  });
+}
+
 export function premiumRequiredFeature(error: { message?: string | null } | null | undefined): string | null {
   return /premium_required:([a-z_]+)/.exec(error?.message ?? '')?.[1] ?? null;
 }

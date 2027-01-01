@@ -12,7 +12,7 @@ Nothing here changes behaviour while `ENTITLEMENTS_MODE = off`.
 | `farm_rainfall_slots` | Two stored slots per farm. Clients have no table privileges; they read slots through `farm_rainfall_field_ids`. |
 | `rainfall_slot_field_ids(farm)` | The stored slot fields that are still active and have coordinates, in slot order. Not recomputed. |
 | `rainfall_collectable_fields(tier, after, limit)` | Service-role only. `hourly` = all eligible fields (free-plan farms excluded only when mode = `enforce`). `daily` = stored slot fields of free-plan farms that are active and have coordinates. Keyset-paged on `id`. |
-| `get_field_rainfall_daily(field, start, end)` | Client read. When enforced, a free farm can only read its slot fields (`P0402 premium_required:rainfall`). |
+| `get_field_rainfall_daily(field, start, end)` | Client read. When enforced, a free farm can only read its slot fields. A refusal raises `PT402` `premium_required:rainfall`, which PostgREST returns as HTTP 402. Older databases still raise `P0402` (HTTP 500). |
 | `seed_field_rainfall_daily_from_hourly()` | One-off: builds daily rows from existing finalized hourly data for slot fields (full local days only, never overwrites real daily rows). |
 | `mrms-daily` Edge Function | Downloads NOAA `MultiSensor_QPE_24H_Pass2` (Pass 1 fallback), decodes the grid **once per run**, upserts every free slot field. One date per run; retries missed or provisional days from the last 3. Collects nothing while mode = `off`. Records each day in `mrms_daily_runs`. |
 | `mrms-hourly` / `mrms-backfill` | Now take their field list from `rainfall_collectable_fields('hourly')`. Single-field backfill (`field_id` in the body) is unchanged. |
@@ -43,10 +43,10 @@ growth and Edge Function time.
 nothing changes in `off` / `shadow`.
 
 - `FieldDetailScreen`: locked farms read `RainfallDailyService.fetchRainfallFromDaily` (same `RainfallResult`
-  shape, so the existing cards work). A field the daily RPC refuses (`P0402`) shows the calm Pro notice
+  shape, so the existing cards work). A field the daily RPC refuses (`PT402` / HTTP 402, or the older `P0402`) shows the calm Pro notice
   (`ProFeatureNote` with `ENTITLEMENT_COPY.rainfallLocked`), not an error banner.
 - `WeatherWidget` / `Weather`: locked farms never call the Rain API. A slot field shows its daily totals. A
-  matched field the daily RPC refuses (`P0402`) shows the same calm Pro notice. An unmatched location keeps
+  matched field the daily RPC refuses (`PT402` / HTTP 402, or the older `P0402`) shows the same calm Pro notice. An unmatched location keeps
   the plain weather-service numbers.
 
 ## Limits to be aware of

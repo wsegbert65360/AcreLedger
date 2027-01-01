@@ -9,6 +9,7 @@ import {
   isFreeTierLocked,
   isPremiumPlan,
   isPremiumRequiredError,
+  isRainfallPremiumRequiredError,
   parseCachedEntitlement,
   parseEntitlementRow,
   premiumRequiredFeature,
@@ -89,6 +90,17 @@ describe('entitlement helpers', () => {
     expect(isPremiumRequiredError({ code: '23505', message: 'premium_required:grain' })).toBe(true);
     expect(isPremiumRequiredError({ code: '23505', message: 'dup' })).toBe(false);
     expect(premiumRequiredFeature({ message: 'premium_required:landlord_splits' })).toBe('landlord_splits');
+  });
+
+  it('maps rainfall PT402, HTTP 402, and the older P0402 to the Pro refusal', () => {
+    expect(isRainfallPremiumRequiredError({ code: 'PT402', message: 'premium_required:rainfall', status: 402 })).toBe(true);
+    expect(isRainfallPremiumRequiredError({ code: 'PT402', message: 'Payment Required' })).toBe(true);
+    expect(isRainfallPremiumRequiredError({ message: 'Payment Required', status: 402 })).toBe(true);
+    expect(isRainfallPremiumRequiredError({ code: 'P0402', message: 'premium_required:rainfall', status: 500 })).toBe(true);
+    expect(isRainfallPremiumRequiredError({ code: 'P0402' })).toBe(true);
+    expect(isRainfallPremiumRequiredError({ code: 'XX000', message: 'boom', status: 500 })).toBe(false);
+    expect(isRainfallPremiumRequiredError(new Error('Radar is unavailable.'))).toBe(false);
+    expect(isRainfallPremiumRequiredError(null)).toBe(false);
   });
 
   it('locks only free farms while the server enforces (mode off/shadow never locks)', () => {

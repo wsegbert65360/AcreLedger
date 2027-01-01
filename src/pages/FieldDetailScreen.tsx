@@ -17,7 +17,7 @@ import { PlantRecord, SprayRecord, HarvestRecord, HayHarvestRecord, CustomSprayR
 import { RainService, type RainfallResult } from '@/services/RainService';
 import { RainfallDailyService } from '@/services/RainfallDailyService';
 import { useEntitlement } from '@/hooks/useEntitlement';
-import { isFreeTierLocked, isPremiumRequiredError } from '@/lib/entitlements';
+import { isFreeTierLocked, isRainfallPremiumRequiredError } from '@/lib/entitlements';
 import { ENTITLEMENT_COPY } from '@/copy/entitlements';
 import { fieldHasMapData } from '@/lib/cattle/locations';
 import { canonicalPlannedCrop, getPlantedCropColorStyles } from '@/lib/cropColors';
@@ -224,8 +224,9 @@ export default function FieldDetailScreen() {
       // farm_rainfall_field_ids is a positive hint (slots that still have
       // coordinates). A miss still calls the daily RPC: a stored slot whose
       // lat/lng were cleared is omitted from that list but still authorized.
-      // P0402 from the daily RPC is the Pro restriction (calm notice, not an
-      // error). A failed slot lookup still calls the daily RPC.
+      // PT402 / HTTP 402 from the daily RPC is the Pro restriction (calm
+      // notice, not an error). Older servers still send P0402. A failed slot
+      // lookup still calls the daily RPC.
       let data: RainfallResult;
       if (rainLockedRef.current) {
         const farmId = farmIdRef.current;
@@ -246,7 +247,7 @@ export default function FieldDetailScreen() {
           });
         } catch (dailyErr: unknown) {
           if (signal?.aborted) return;
-          if (isPremiumRequiredError(dailyErr as { code?: string; message?: string })) {
+          if (isRainfallPremiumRequiredError(dailyErr)) {
             setRainRestricted(true);
             setRainError(null);
             setRainStats(null);
@@ -272,7 +273,7 @@ export default function FieldDetailScreen() {
       }
     } catch (err: any) {
       if (err.name === 'AbortError' || signal?.aborted) return;
-      if (isPremiumRequiredError(err)) {
+      if (isRainfallPremiumRequiredError(err)) {
         setRainRestricted(true);
         setRainError(null);
         setRainStats(null);
