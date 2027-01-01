@@ -1,10 +1,13 @@
+import { canonicalPlannedCrop } from '@/lib/cropColors';
 import type { CattleMove } from '@/types/cattle';
+
 import { restDaysSinceLastGrazed } from './derived';
 
 /**
  * Where a herd can be: a pasture, a hay field, or (in fall and winter) a crop field
- * grazed for stalks or stubble. The kind comes from the field's intended use; the crop
- * and harvest status come from this season's planting, harvest and hay records.
+ * grazed for stalks or stubble. The kind comes from the field's intended use. Crop
+ * and harvest status come from the viewing season's planting, harvest and hay
+ * records. With no planting, that season's crop plan is shown.
  */
 
 export type LocationKind = 'pasture' | 'hay' | 'crop';
@@ -20,6 +23,8 @@ export interface LocationField {
   name: string;
   intendedUse?: string;
   deleted_at?: string | null;
+  /** Crop plan by season year, same shape as fields.planned_crops. */
+  plannedCrops?: Record<string, string> | null;
 }
 
 export interface LocationPlanting { fieldId: string; crop?: string; seasonYear: number; deleted_at?: string | null }
@@ -33,7 +38,7 @@ export interface LocationContext {
   moves: CattleMove[];
   /** yyyy-mm-dd. */
   today: string;
-  /** The season being worked (the crop year). */
+  /** The season being viewed (viewingSeason), not the farm's active season. */
   season: number;
 }
 
@@ -103,14 +108,19 @@ export function buildLocationOptions(fields: LocationField[], context: LocationC
       const kind = locationKind(field);
       if (kind === 'crop') {
         const status = cropFieldStatus(field.id, context);
-        const word = status.planted ? `${cropWord(status.crop)} ${status.crop && /soy/i.test(status.crop) ? 'stubble' : 'stalks'}` : 'No crop recorded';
+        // A planting for this season wins. Otherwise show that season's plan.
+        const planned = status.planted ? '' : canonicalPlannedCrop(field.plannedCrops?.[context.season] ?? '');
+        const word = status.planted
+          ? `${cropWord(status.crop)} ${status.crop && /soy/i.test(status.crop) ? 'stubble' : 'stalks'}`
+          : (planned || 'No crop recorded');
         const harvestText = status.harvested
           ? (status.harvestedOn ? `harvested ${shortDate(status.harvestedOn)}` : 'harvested')
           : status.planted ? 'not harvested yet' : '';
+        const planText = planned ? `Planned for ${context.season}` : '';
         const unharvested = status.planted && !status.harvested;
         return {
           id: field.id, name: field.name, kind,
-          detail: [word, harvestText].filter(Boolean).join(' · '),
+          detail: [word, planText, harvestText].filter(Boolean).join(' · '),
           unharvested,
           suggested: status.harvested || (stalkSeason && status.planted),
         };

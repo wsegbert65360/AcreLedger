@@ -21,6 +21,7 @@ const farm = vi.hoisted(() => ({
   hayHarvestRecords: [] as unknown[],
   cluAssignments: [] as unknown[],
   activeSeason: '2026',
+  viewingSeason: 2026,
 }));
 vi.mock('@/store/farmStore', () => ({ useFarm: () => farm }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -59,6 +60,8 @@ beforeEach(() => {
   ];
   farm.plantRecords = [{ fieldId: 'f1', crop: 'Corn', seasonYear: 2026 }, { fieldId: 'f3', crop: 'Soybeans', seasonYear: 2026 }];
   farm.harvestRecords = [{ fieldId: 'f1', crop: 'Corn', harvestDate: '2026-10-20', seasonYear: 2026 }];
+  farm.activeSeason = '2026';
+  farm.viewingSeason = 2026;
   for (const mock of [farm.addCattleGroup, farm.updateCattleGroup, farm.moveCattleGroup, farm.logCattleEvent, farm.transferCattleHead]) mock.mockClear();
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-26T12:00:00') });
 });
@@ -157,6 +160,57 @@ describe('CattleMoveDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(farm.moveCattleGroup).toHaveBeenCalledWith({ groupId: 'g1', fieldId: 'f2', movedOn: localTodayIso(), notes: undefined });
+  });
+
+  it('shows the viewing-season plan when nothing is planted that season', () => {
+    farm.activeSeason = '2026';
+    farm.viewingSeason = 2027;
+    farm.fields = [
+      { id: 'f1', name: 'West 40', intendedUse: 'Row crop', deleted_at: null, plannedCrops: { 2026: 'Wheat', 2027: 'Corn' } },
+      { id: 'f2', name: 'Back Pasture', intendedUse: 'Pasture', deleted_at: null },
+    ];
+    farm.plantRecords = [{ fieldId: 'f1', crop: 'Wheat', seasonYear: 2026 }];
+    farm.harvestRecords = [];
+
+    render(<CattleMoveDialog group={group} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all fields (1)' }));
+
+    expect(screen.getByRole('option', { name: 'West 40 — Crop field · Corn · Planned for 2027 · No map' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Wheat/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /No crop recorded/ })).toBeNull();
+  });
+
+  it('shows the planted crop instead of the plan', () => {
+    farm.activeSeason = '2026';
+    farm.viewingSeason = 2027;
+    farm.fields = [
+      { id: 'f1', name: 'West 40', intendedUse: 'Row crop', deleted_at: null, plannedCrops: { 2026: 'Wheat', 2027: 'Corn' } },
+    ];
+    farm.plantRecords = [{ fieldId: 'f1', crop: 'Soybeans', seasonYear: 2027 }];
+    farm.harvestRecords = [];
+
+    render(<CattleMoveDialog group={group} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('option', { name: 'West 40 — Crop field · Soybeans stubble · not harvested yet · No map' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Corn|Wheat|Planned for|No crop recorded/ })).toBeNull();
+  });
+
+  it('keeps No crop recorded when the viewing season has no plan', () => {
+    farm.activeSeason = '2027';
+    farm.viewingSeason = 2026;
+    farm.fields = [
+      { id: 'f1', name: 'West 40', intendedUse: 'Row crop', deleted_at: null, plannedCrops: { 2027: 'Corn' } },
+      { id: 'f4', name: 'Bare 10', intendedUse: 'Row crop', deleted_at: null },
+    ];
+    farm.plantRecords = [];
+    farm.harvestRecords = [];
+
+    render(<CattleMoveDialog group={group} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all fields (2)' }));
+
+    expect(screen.getByRole('option', { name: 'West 40 — Crop field · No crop recorded · No map' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Bare 10 — Crop field · No crop recorded · No map' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Corn|Planned for/ })).toBeNull();
   });
 
   it('needs a confirmation before turning cattle into an unharvested crop', async () => {
